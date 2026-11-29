@@ -111,32 +111,52 @@ Sett pagePrice til prisen du fant på siden (null hvis ingen). Begrunn kort på 
 ${page}`;
 }
 
+// Tallet AI-en fant på siden veier tyngst: stemmer det med ny pris (±3 %), er prisen bekreftet,
+// selv om modellen ordla seg motsigende. Et klart annet tall betyr avvist.
+function settle(v, price) {
+  const pp = Number(v.pagePrice);
+  if (pp > 0 && Math.abs(pp - price) / price <= 0.03) return { ...v, status: 'bekreftet' };
+  if (pp > 0 && v.status === 'bekreftet') return { ...v, status: 'avvist', reason: `Siden viser ${pp} kr. ${v.reason}` };
+  return v;
+}
+
 async function verify(d, key) {
   const page = await pageText(linkFor(d));
   if (page.error) return { status: 'uklart', reason: `Fikk ikke hentet produktsiden (${page.error}).` };
   for (const model of (await geminiModels(key)).slice(0, 4)) {
-    try {
-      const res = await fetch(`${GEMINI_API}/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt(d, page.text) }] }],
-          generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: VERDICT_SCHEMA },
-        }),
-      });
-      if (res.status === 429 || res.status === 404 || res.status >= 500) {
-        console.warn(`  ${model}: HTTP ${res.status}, prøver neste modell`);
-        if (res.status === 429) await sleep(5000);
+    // Google er ofte overbelastet et øyeblikk (503/nettverksfeil): prøv samme modell inntil 3 ganger
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      let res;
+      try {
+        res = await fetch(`${GEMINI_API}/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt(d, page.text) }] }],
+            generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: VERDICT_SCHEMA },
+          }),
+        });
+      } catch (e) {
+        console.warn(`  ${model} (forsøk ${attempt}): ${e.message}`);
+        await sleep(4000 * attempt);
+        continue;
+      }
+      if (res.status === 404) break; // modellen finnes ikke: neste modell
+      if (res.status === 429 || res.status >= 500) {
+        console.warn(`  ${model} (forsøk ${attempt}): HTTP ${res.status}`);
+        await sleep(5000 * attempt);
         continue;
       }
       if (!res.ok) return { status: 'uklart', reason: `AI-feil (HTTP ${res.status}).` };
-      const data = await res.json();
-      const text = (data.candidates?.[0]?.content?.parts || []).filter((x) => x.text && !x.thought).map((x) => x.text).join('');
-      const v = JSON.parse(text);
-      if (!['bekreftet', 'avvist', 'uklart'].includes(v.status)) throw new Error('ugyldig svar');
-      return { ...v, model };
-    } catch (e) {
-      console.warn(`  ${model}: ${e.message}`);
+      try {
+        const data = await res.json();
+        const text = (data.candidates?.[0]?.content?.parts || []).filter((x) => x.text && !x.thought).map((x) => x.text).join('');
+        const v = JSON.parse(text);
+        if (!['bekreftet', 'avvist', 'uklart'].includes(v.status)) throw new Error('ugyldig svar');
+        return { ...settle(v, d.price), model };
+      } catch (e) {
+        console.warn(`  ${model} (forsøk ${attempt}): ${e.message}`);
+      }
     }
   }
   return { status: 'uklart', reason: 'AI-sjekken var ikke tilgjengelig (kvote eller feil).' };
@@ -151,7 +171,9 @@ function itemHtml(d) {
   const ok = d.verdict.status === 'bekreftet';
   const badge = ok
     ? `<span style="color:#1a7f37">✅ Bekreftet på produktsiden</span>`
-    : `<span style="color:#9a6700">⚠️ Ikke bekreftet: ${esc(d.verdict.reason)}</span>`;
+    : d.verdict.status === 'avvist'
+      ? `<span style="color:#cf222e">❌ Avvist av AI: ${esc(d.verdict.reason)}</span>`
+      : `<span style="color:#9a6700">⚠️ Ikke bekreftet: ${esc(d.verdict.reason)}</span>`;
   return `<div style="border:1px solid #d0d7de;border-radius:8px;padding:12px 14px;margin:0 0 12px">
   <div style="font-size:16px;font-weight:600"><a href="${esc(linkFor(d))}" style="color:#0969da;text-decoration:none">${esc(p.n)}</a></div>
   <div style="color:#57606a;margin:2px 0 8px">${esc(shop)}${flavors ? ` · ${esc(flavors)}` : ''}</div>
@@ -232,7 +254,8 @@ async function main() {
   }
 
   // Avviste (AI fant en annen pris på siden) sendes ikke, så du slipper falske alarmer
-  const mail = drops.filter((d) => d.verdict.status !== 'avvist').sort((a, b) => (a.verdict.status === 'bekreftet' ? 0 : 1) - (b.verdict.status === 'bekreftet' ? 0 : 1) || b.drop - a.drop);
+  // I testmodus sendes e-posten uansett, så du ser at hele kjeden virker
+  const mail = drops.filter((d) => TEST || d.verdict.status !== 'avvist').sort((a, b) => (a.verdict.status === 'bekreftet' ? 0 : 1) - (b.verdict.status === 'bekreftet' ? 0 : 1) || b.drop - a.drop);
   if (!mail.length) return log('Alle treff ble avvist av AI-sjekken, ingen e-post.');
   await sendMail(mail);
 }
