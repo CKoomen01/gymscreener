@@ -33,3 +33,20 @@ test('kurvpris bakover i tid bruker prisen som gjaldt den dagen', async () => {
   assert.equal(productsOnDay([prod], history, 11).length, 0);
   assert.deepEqual(toIndex([null, 200, 180, 220]).map((v) => (v === null ? null : Math.round(v))), [null, 100, 90, 110]);
 });
+
+test('smaksprøver rangeres ikke, og utsolgte dager telles ikke bakover i tid', async () => {
+  const { isSample } = await import('../core/pricing.js');
+  const { addSnapshot } = await import('../core/history.js');
+  const { productsOnDay } = await import('../core/basket.js');
+  assert.equal(isSample({ n: 'Whey 80 Samples (30 g)', c: 'protein', g: 30 }), true);
+  assert.equal(isSample({ n: 'Whey 80 1 kg', c: 'protein', g: 1000 }), false);
+  assert.equal(isSample({ n: 'Vitamin D 60 kapsler', c: 'vitaminer', g: 20 }), false);
+  const prod = (st) => ({ k: 'a', s: 'apex', n: 'a', c: 'kreatin', g: 500, ag: 500, v: [{ id: 'x', p: 100, st }] });
+  let h = addSnapshot(null, [prod(true)], '2026-12-01');
+  h = addSnapshot(h, [prod(false)], '2026-12-03');
+  h = addSnapshot(h, [prod(true)], '2026-12-05');
+  assert.deepEqual(h.series['a|x'].s, [[0, 1], [2, 0], [4, 1]]);
+  assert.equal(productsOnDay([prod(true)], h, 1).length, 1);
+  assert.equal(productsOnDay([prod(true)], h, 3).length, 0);
+  assert.equal(productsOnDay([prod(true)], h, 4).length, 1);
+});

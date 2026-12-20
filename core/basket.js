@@ -4,7 +4,7 @@ import { seriesKey, dayIndex } from './history.js';
 import { planPeriods } from './pricing.js';
 
 // Produktene slik de så ut dag `day`: bare smaker med kjent pris den dagen.
-// Lagerstatus og medlemspriser logges ikke, så alle smaker med pris regnes som på lager, til vanlig pris.
+// Medlemspriser logges ikke, så vanlig pris brukes. Utsolgte smaker tas bort der lagerstatus er logget.
 export function productsOnDay(products, history, day) {
   const out = [];
   for (const prod of products) {
@@ -12,6 +12,12 @@ export function productsOnDay(products, history, day) {
     for (const v of prod.v) {
       const s = history.series[seriesKey(prod.liveOf || prod.k, v.id)];
       if (!s || !s.c.length || day < s.c[0][0] || day > s.l) continue;
+      // Lagerstatus logges fra 20.12.2026; før det (eller uten logg) regnes smaken som på lager
+      if (s.s?.length) {
+        let k = -1;
+        while (k + 1 < s.s.length && s.s[k + 1][0] <= day) k++;
+        if (k >= 0 && !s.s[k][1]) continue;
+      }
       let j = 0;
       while (j + 1 < s.c.length && s.c[j + 1][0] <= day) j++;
       vs.push({ ...v, p: s.c[j][1], mp: null, lp: null, st: true });
@@ -44,10 +50,11 @@ export function toIndex(values) {
   return values.map((v) => (v === null || !first ? null : (v / first) * 100));
 }
 
-// Varekost per måned for ett tilskudd alene én dag (uten frakt, så frakttrinn ikke gir hopp)
+// Varekost per måned for ett tilskudd alene én dag (uten frakt, så frakttrinn ikke gir hopp).
+// Opptil to butikker, som for kurven.
 export function itemOnDay(need, products, history, day, settings) {
   const prods = productsOnDay(products, history, day);
-  const plan = planPeriods([need], prods, settings, {}, { maxShops: 1 });
+  const plan = planPeriods([need], prods, settings, {}, { maxShops: 2 });
   return Object.fromEntries(
     plan.map((p) => [p.months, p.best ? p.best.orders.reduce((s, o) => s + o.items.reduce((t, it) => t + it.price * it.qty, 0), 0) / (p.days / 30.44) : null])
   );

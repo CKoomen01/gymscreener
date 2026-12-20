@@ -161,6 +161,13 @@ export function packagesFor(prod, unit, target) {
   return Math.max(1, Math.ceil(target / a - 1e-9));
 }
 
+// Smaksprøver (f.eks. 30 g til 1 kr) gir urimelige kilopriser og skal ikke rangeres
+const SAMPLE_RE = /sample|smaksprøve|prøvepose|prøvepakke|testpakke|\bprøve\b/i;
+const POWDER = new Set(['protein', 'kreatin', 'pwo', 'aminosyrer', 'gainer']);
+export function isSample(prod) {
+  return SAMPLE_RE.test(prod.n || '') || (POWDER.has(prod.c) && prod.g > 0 && prod.g < 50);
+}
+
 // Anslått frakt når butikken bare viser prisen i kassen
 export const UNKNOWN_SHIPPING = 79;
 
@@ -202,6 +209,7 @@ export function optimizeCart(needs, products, settings, promosByShop, opts = {})
   const perNeed = needs.map((need) => {
     const byShop = new Map();
     for (const prod of products) {
+      if (isSample(prod)) continue;
       const a = amountPerPackage(prod, need.unit);
       if (!a) continue;
       // Billigste smak/variant per produkt

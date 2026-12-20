@@ -1,5 +1,5 @@
 // Rangering per kategori. Rent funksjonelt, slik at det kan testes uten nettleser.
-import { unitPrice, orderTotal, amountPerPackage, packagesFor } from './pricing.js';
+import { unitPrice, orderTotal, amountPerPackage, packagesFor, isSample } from './pricing.js';
 import { priceStats, seriesKey } from './history.js';
 
 export function flavorOk(v, f) {
@@ -27,6 +27,7 @@ export function rankRows(products, f, settings, promos, history) {
   const rows = [];
   for (const prod of products) {
     if (prod.c !== f.cat) continue;
+    if (isSample(prod)) continue;
     if (f.subs?.length && !f.subs.includes(prod.sc)) continue;
     if (f.shops?.length && !f.shops.includes(prod.s)) continue;
     if (f.hideShort && prod.sd) continue;

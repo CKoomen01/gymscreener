@@ -33,6 +33,11 @@ export function addSnapshot(history, products, date = osloDate()) {
       if (last && last[0] === d) last[1] = Math.min(last[1], v.p);
       else if (!last || last[1] !== v.p) s.c.push([d, v.p]);
       s.l = d;
+      // Lagerstatus som endringsliste: [[dag, 1 = på lager / 0 = utsolgt], ...]
+      const st = v.st ? 1 : 0;
+      const ls = (s.s ||= [])[s.s.length - 1];
+      if (ls && ls[0] === d) ls[1] = Math.max(ls[1], st);
+      else if (!ls || ls[1] !== st) s.s.push([d, st]);
     }
   }
   return h;
@@ -52,6 +57,11 @@ export function prune(history, date = osloDate(), keepDays = 385) {
     let i = 0;
     while (i + 1 < s.c.length && s.c[i + 1][0] <= cutoff) i++;
     if (i > 0) s.c = s.c.slice(i);
+    if (s.s?.length) {
+      let j = 0;
+      while (j + 1 < s.s.length && s.s[j + 1][0] <= cutoff) j++;
+      if (j > 0) s.s = s.s.slice(j);
+    }
   }
   return history;
 }
