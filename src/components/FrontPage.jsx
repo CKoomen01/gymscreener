@@ -48,7 +48,7 @@ export default function FrontPage({ products, settings, promos, history, goTo })
 
   const plan = useMemo(() => {
     const needs = needsFor(picked, doses);
-    return needs.length ? planPeriods(needs, products, settings, promos, { maxShops: 2 }) : null;
+    return needs.length ? planPeriods(needs, products, settings, promos, { maxShops: 3 }) : null;
   }, [products, settings, promos, picked, doses]);
   const teaser = useMemo(() => {
     const m1 = plan?.find((p) => p.months === 1);

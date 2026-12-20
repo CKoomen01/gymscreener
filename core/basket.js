@@ -31,7 +31,8 @@ export function productsOnDay(products, history, day) {
 export function basketDays(history, today, maxDays = 365) {
   const end = dayIndex(history.start, today);
   const start = Math.max(0, end - maxDays + 1);
-  const step = end - start > 180 ? 3 : end - start > 90 ? 2 : 1;
+  // Maks ca. 60 punkter, så utregningen holder seg rask når loggen blir et år lang
+  const step = Math.max(1, Math.ceil((end - start + 1) / 60));
   const days = [];
   for (let d = end; d >= start; d -= step) days.unshift(d);
   return days;
@@ -40,7 +41,8 @@ export function basketDays(history, today, maxDays = 365) {
 // Pris per måned for hver periode én dag. Rabattkoder tas ikke med bakover i tid (de logges ikke).
 export function planOnDay(needs, products, history, day, settings, opts = {}) {
   const prods = productsOnDay(products, history, day);
-  const plan = planPeriods(needs, prods, settings, {}, opts);
+  // Lettere søk bakover i tid (3 butikker per tilskudd, uten deling), så grafen regnes raskt i nettleseren
+  const plan = planPeriods(needs, prods, settings, {}, { perNeed: 3, split: false, ...opts });
   return Object.fromEntries(plan.map((p) => [p.months, p.best ? p.perMonth : null]));
 }
 

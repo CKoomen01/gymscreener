@@ -47,7 +47,7 @@ export default function PeriodView({ products, settings, promos, history, goTo }
   const [doses, setDoses] = useStored('plan-doses', DEFAULT_DOSES);
   const needs = useMemo(() => needsFor(picked, doses), [picked, doses]);
 
-  const plan = useMemo(() => (needs.length ? planPeriods(needs, products, settings, promos, { maxShops: 2 }) : null), [needs, products, settings, promos]);
+  const plan = useMemo(() => (needs.length ? planPeriods(needs, products, settings, promos, { maxShops: 3 }) : null), [needs, products, settings, promos]);
   const chosen = plan?.find((p) => p.months === months);
   const maxMonth = plan ? Math.max(...plan.filter((p) => p.best).map((p) => p.perMonth)) : 0;
 
@@ -83,7 +83,7 @@ export default function PeriodView({ products, settings, promos, history, goTo }
     if (!history || !needs.length) return null;
     const pre = products.filter((p) => needs.some((n) => n.filter(p)));
     const days = basketDays(history, osloDate());
-    const rows = days.map((d) => planOnDay(needs, pre, history, d, settings, { maxShops: 2 }));
+    const rows = days.map((d) => planOnDay(needs, pre, history, d, settings, { maxShops: 3 }));
     const span = days[days.length - 1] - days[0] + 1;
     const byMonth = {};
     for (const m of [1, 3, 6, 12]) {
@@ -126,7 +126,7 @@ export default function PeriodView({ products, settings, promos, history, goTo }
         <header className="section-head">
           <p className="kicker">Billigst per periode</p>
           <h2 className="display">Kjøp for én, tre, seks eller tolv måneder</h2>
-          <p className="standfirst">Velg det du bruker. Siden finner den billigste bestillingen for hver periode, med frakt og rabatter du har krysset av for.</p>
+          <p className="standfirst">Velg det du bruker. Siden finner den billigste bestillingen for hver periode, fordelt på opptil tre butikker, med frakt og rabatter du har krysset av for.</p>
         </header>
         <Photo name="plan.jpg" className="planner-img" />
         <div className="planner-grid">

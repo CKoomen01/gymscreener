@@ -230,10 +230,28 @@ export function optimizeCart(needs, products, settings, promosByShop, opts = {})
       const byPrice = [...all].sort((x, y) => x.price - y.price).slice(0, 3);
       const cands = [...new Set([...byUnit, ...byPrice])];
       const cover = cheapestCover(cands, need.amount);
-      if (cover) options.push({ shop, cost: cover.cost, items: cover.items.map((it) => ({ ...it, need: need.id })), cands });
+      if (cover) options.push({ need: need.id, shops: [shop], cost: cover.cost, items: cover.items.map((it) => ({ ...it, need: need.id })), cands });
     }
+    options.sort((a, b) => a.cost - b.cost);
     // De 5 billigste butikkene per behov er nok kandidater
-    return options.sort((a, b) => a.cost - b.cost).slice(0, 5);
+    const singles = options.slice(0, opts.perNeed || 5);
+    // Delt på to butikker: f.eks. en stor pakke ett sted og en liten et annet. Frakten avgjøres når
+    // hele kurven regnes sammen, så her beholdes bare delinger som gir lavere varekost enn begge alene.
+    const splits = [];
+    if (opts.split !== false) {
+      const top = options.slice(0, 4);
+      for (let i = 0; i < top.length; i++) {
+        for (let j = i + 1; j < top.length; j++) {
+          const cover = cheapestCover([...top[i].cands, ...top[j].cands], need.amount);
+          if (!cover) continue;
+          const used = new Set(cover.items.map((it) => it.prod.s));
+          if (used.size < 2 || cover.cost >= Math.min(top[i].cost, top[j].cost) - 1) continue;
+          splits.push({ need: need.id, shops: [...used], cost: cover.cost, items: cover.items.map((it) => ({ ...it, need: need.id })), cands: [...top[i].cands, ...top[j].cands] });
+        }
+      }
+      splits.sort((a, b) => a.cost - b.cost);
+    }
+    return [...singles, ...splits.slice(0, 2)];
   });
   if (perNeed.some((c) => !c.length)) {
     return { solutions: [], missing: needs.filter((_, i) => !perNeed[i].length).map((n) => n.label) };
@@ -242,12 +260,13 @@ export function optimizeCart(needs, products, settings, promosByShop, opts = {})
   const totalOf = (s, items) => orderTotal(s, items.map(lineOf), settings, promosByShop?.[s]);
   const orderCache = new Map();
   function bestOrder(s, picks) {
-    const key = s + '|' + picks.map((p) => p.items.map((it) => it.prod.k + it.v.id + 'x' + it.qty).join(',')).join(';');
+    const mine = picks.flatMap((p) => p.items.filter((it) => it.prod.s === s));
+    const key = s + '|' + mine.map((it) => it.need + it.prod.k + it.v.id + 'x' + it.qty).join(',');
     if (orderCache.has(key)) return orderCache.get(key);
-    let items = picks.flatMap((p) => p.items.map((it) => ({ ...it })));
+    let items = mine.map((it) => ({ ...it }));
     let res = totalOf(s, items);
     // Fyll opp: én pakke til av en kandidat, så lenge totalen faller (maks 4 runder)
-    const extras = picks.flatMap((p) => p.cands.map((c) => ({ ...c, need: p.items[0].need })));
+    const extras = picks.flatMap((p) => p.cands.filter((c) => c.prod.s === s).map((c) => ({ ...c, need: p.need })));
     for (let round = 0; round < 4 && res.shipping > 0; round++) {
       let better = null;
       for (const c of extras) {
@@ -271,9 +290,9 @@ export function optimizeCart(needs, products, settings, promosByShop, opts = {})
   // Gå gjennom alle kombinasjoner (maks 5^N, N er antall behov)
   while (evaluated++ < limit) {
     const pick = idx.map((k, i) => perNeed[i][k]);
-    const shops = new Set(pick.map((p) => p.shop));
+    const shops = new Set(pick.flatMap((p) => p.shops));
     if (shops.size <= maxShops) {
-      const orders = [...shops].map((s) => bestOrder(s, pick.filter((p) => p.shop === s)));
+      const orders = [...shops].map((s) => bestOrder(s, pick.filter((p) => p.shops.includes(s))));
       const total = orders.reduce((s, o) => s + o.total, 0);
       // Mengde kjøpt per behov (for «rekker til»)
       const bought = {};
