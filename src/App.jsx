@@ -11,9 +11,11 @@ import AnalysisView from './components/AnalysisView.jsx';
 import CartView from './components/CartView.jsx';
 import ShopsView from './components/ShopsView.jsx';
 import FrontPage from './components/FrontPage.jsx';
+import PeriodView from './components/PeriodView.jsx';
 
 const TABS = [
   ['forside', 'Forside'],
+  ['periode', 'Billigst per periode'],
   ['rangering', 'Billigst per kategori'],
   ['produkt', 'Samme produkt'],
   ['utvikling', 'Prisutvikling'],
@@ -132,6 +134,7 @@ export default function App() {
         {error && <div className="notice error">Klarte ikke å laste prisdata ({error}). Prøv å laste siden på nytt.</div>}
         {!data && !error && <div className="notice">Laster priser…</div>}
         {data && tab === 'forside' && <FrontPage products={products} settings={settings} promos={promos} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
+        {data && tab === 'periode' && <PeriodView products={products} settings={settings} promos={promos} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
         {data && tab === 'rangering' && <RankingView products={products} settings={settings} promos={promos} live={liveInfo} history={history} />}
         {data && tab === 'produkt' && <SameProductView products={products} settings={settings} promos={promos} live={liveInfo} history={history} />}
         {data && tab === 'utvikling' && <AnalysisView products={data.products} history={history} />}

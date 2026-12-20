@@ -1,0 +1,231 @@
+import React, { useMemo, useState } from 'react';
+import { planPeriods } from '../../core/pricing.js';
+import { planOnDay, basketDays, toIndex } from '../../core/basket.js';
+import { osloDate } from '../../core/history.js';
+import { kr, shopName, linkFor, sizeLabel } from '../format.js';
+import { useStored } from '../settings.js';
+import { PLAN_ITEMS, DEFAULT_PICKS, needsFor } from './planItems.js';
+import LineChart from './LineChart.jsx';
+
+const BASE = import.meta.env.BASE_URL;
+// Samme fire farger i begge grafene, fast rekkefølge per periode
+const COLORS = { 1: 'var(--series-1)', 3: 'var(--series-2)', 6: 'var(--series-3)', 12: 'var(--series-7)' };
+const LABEL = (m) => (m === 1 ? '1 måned' : `${m} måneder`);
+const dateOf = (start, day) => new Date(Date.parse(`${start}T00:00:00Z`) + day * 86400000);
+const fmtDate = (d) => d.toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' }).replace(/\.$/, '');
+
+function Photo({ name, className }) {
+  const [ok, setOk] = useState(true);
+  if (!ok) return null;
+  return <img className={className} src={`${BASE}img/${name}`} alt="" loading="lazy" onError={() => setOk(false)} />;
+}
+
+export default function PeriodView({ products, settings, promos, history, goTo }) {
+  const [picked, setPicked] = useStored('plan-picks', DEFAULT_PICKS);
+  const [months, setMonths] = useState(3);
+  const needs = useMemo(() => needsFor(picked), [picked]);
+
+  const plan = useMemo(() => (needs.length ? planPeriods(needs, products, settings, promos, { maxShops: 2 }) : null), [needs, products, settings, promos]);
+  const chosen = plan?.find((p) => p.months === months);
+  const maxMonth = plan ? Math.max(...plan.filter((p) => p.best).map((p) => p.perMonth)) : 0;
+
+  // Hva kurven ville kostet hver dag bakover i tid (pris per måned for hver periode)
+  const past = useMemo(() => {
+    if (!history || !needs.length) return null;
+    const pre = products.filter((p) => needs.some((n) => n.filter(p)));
+    const days = basketDays(history, osloDate());
+    const rows = days.map((d) => planOnDay(needs, pre, history, d, settings, { maxShops: 2 }));
+    const span = days[days.length - 1] - days[0] + 1;
+    const byMonth = {};
+    for (const m of [1, 3, 6, 12]) {
+      // Fyll hver kalenderdag, også hoppede dager (annenhver dag ved lang historikk)
+      const vals = new Array(span).fill(null);
+      days.forEach((d, i) => {
+        vals[d - days[0]] = rows[i][m];
+        if (i > 0 && d - days[i - 1] === 2) vals[d - days[0] - 1] = rows[i][m];
+      });
+      byMonth[m] = vals;
+    }
+    return { start: dateOf(history.start, days[0]).toISOString().slice(0, 10), firstDay: days[0], byMonth };
+  }, [history, needs, products, settings]);
+
+  // Nøkkeltall per periode: nå, laveste (og når), mot start
+  const kpis = useMemo(() => {
+    if (!past) return [];
+    return [1, 3, 6, 12].map((m) => {
+      const vals = past.byMonth[m];
+      const idx = toIndex(vals);
+      const known = vals.map((v, i) => [v, i]).filter(([v]) => v !== null);
+      if (!known.length) return { m, now: null };
+      const [low, lowAt] = known.reduce((a, b) => (b[0] < a[0] ? b : a));
+      const now = known[known.length - 1][0];
+      const mean = known.reduce((a, [v]) => a + v, 0) / known.length;
+      return { m, now, low, lowAt: dateOf(history.start, past.firstDay + lowAt), index: idx[known[known.length - 1][1]], vsMean: (now - mean) / mean };
+    });
+  }, [past, history]);
+
+  const toCart = () => {
+    const ns = PLAN_ITEMS.filter((i) => picked.includes(i.id)).map((i, n) => ({ id: Date.now() + n, cat: i.cat, subs: i.subs, groups: [], q: '', amount: 1, unit: i.unit, perDay: i.show, allowShort: false }));
+    localStorage.setItem('gymscreener-cart-v1', JSON.stringify(ns));
+    localStorage.setItem('gymscreener-cart-mode', JSON.stringify('period'));
+    goTo('handlekurv');
+  };
+
+  return (
+    <div className="front period">
+      <section className="planner" id="planlegg">
+        <header className="section-head">
+          <p className="kicker">Billigst per periode</p>
+          <h2 className="display">Kjøp for én, tre, seks eller tolv måneder</h2>
+          <p className="standfirst">Velg det du bruker. Siden finner den billigste bestillingen for hver periode, med frakt og rabatter du har krysset av for.</p>
+        </header>
+        <Photo name="plan.jpg" className="planner-img" />
+        <div className="planner-grid">
+          <div className="planner-pick">
+            <p className="label">Varer</p>
+            <div className="pick-list">
+              {PLAN_ITEMS.map((i) => (
+                <button
+                  key={i.id}
+                  className={`pick ${picked.includes(i.id) ? 'on' : ''}`}
+                  aria-pressed={picked.includes(i.id)}
+                  onClick={() => setPicked((p) => (p.includes(i.id) ? p.filter((x) => x !== i.id) : [...p, i.id]))}
+                >
+                  <strong>{i.label}</strong>
+                  <small>{i.sub}</small>
+                </button>
+              ))}
+            </div>
+            <p className="label">Periode</p>
+            <div className="months">
+              {[1, 3, 6, 12].map((m) => (
+                <button key={m} className={months === m ? 'on' : ''} aria-pressed={months === m} onClick={() => setMonths(m)}>
+                  <b>{m}</b>
+                  {m === 1 ? 'måned' : 'måneder'}
+                </button>
+              ))}
+            </div>
+            {plan && (
+              <div className="permonth" aria-label="Pris per måned for hver periode">
+                {plan.map((p) => (
+                  <button key={p.months} className={`bar ${p.months === months ? 'on' : ''}`} onClick={() => setMonths(p.months)}>
+                    <span className="bar-fill" style={{ height: p.best ? `${Math.max(12, (p.perMonth / maxMonth) * 100)}%` : '4%' }} />
+                    <span className="bar-val">{p.best ? kr(p.perMonth) : '–'}</span>
+                    <span className="bar-lbl">{p.months} mnd</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {plan && <p className="fine">Søylene viser pris per måned. Korte perioder blir dyrere fordi frakten fordeles på færre dager og pakkene er mindre.</p>}
+          </div>
+
+          <div className="receipt">
+            {!plan && <p className="fine">Velg minst én vare.</p>}
+            {chosen && !chosen.best && <p className="fine">Fant ikke nok varer på lager med kjent dose for dette. Prøv å ta bort en vare.</p>}
+            {chosen?.best && (
+              <>
+                <p className="receipt-head">
+                  Kjøp for {months} {months === 1 ? 'måned' : 'måneder'}
+                </p>
+                <p className="receipt-total">
+                  {kr(chosen.best.total)}
+                  {chosen.best.unknownShipping && <small> + frakt</small>}
+                </p>
+                <p className="receipt-sub">
+                  {kr(chosen.perMonth)} per måned · rekker {Math.round(chosen.lasts)} dager
+                </p>
+                {chosen.best.orders.map((o) => (
+                  <div key={o.shop} className="receipt-shop">
+                    <p className="receipt-shopname">
+                      <span>{shopName(o.shop)}</span>
+                      <span>{kr(o.total)}</span>
+                    </p>
+                    <ul>
+                      {o.items.map((it) => (
+                        <li key={it.prod.k + it.v.id}>
+                          <a href={linkFor(it.prod, it.v)} target="_blank" rel="noopener noreferrer">
+                            {it.qty} × {it.prod.n}
+                          </a>
+                          <span>{sizeLabel(it.prod)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="receipt-ship">Frakt: {o.shippingUnknown ? 'vises i kassen' : o.shipping === 0 ? 'gratis' : kr(o.shipping)}</p>
+                  </div>
+                ))}
+                <button className="btn-ink" onClick={toCart}>
+                  Juster i handlekurven →
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {past && (
+        <section className="history">
+          <header className="section-head">
+            <p className="kicker">Prisutvikling</p>
+            <h2 className="display">Når var det billigst å kjøpe?</h2>
+            <p className="standfirst">
+              Den billigste bestillingen regnet ut med prisene som gjaldt hver dag siden {fmtDate(dateOf(history.start, past.firstDay))}. Grafene følger varene du har valgt over.
+            </p>
+          </header>
+
+          <div className="kpi-row">
+            {kpis.map((k) => (
+              <div key={k.m} className="kpi" style={{ '--c': COLORS[k.m] }}>
+                <p className="kpi-label">{LABEL(k.m)}</p>
+                {k.now === null ? (
+                  <p className="kpi-val">–</p>
+                ) : (
+                  <>
+                    <p className="kpi-val">
+                      {kr(k.now)}
+                      <small>/mnd</small>
+                    </p>
+                    <p className="kpi-idx">
+                      Indeks <b>{k.index.toFixed(1).replace('.', ',')}</b>
+                    </p>
+                    <p className="kpi-note">
+                      {Math.abs(k.vsMean) < 0.02 ? 'Omtrent som snittet' : k.vsMean < 0 ? `${Math.round(-k.vsMean * 100)} % under snittet` : `${Math.round(k.vsMean * 100)} % over snittet`}
+                      <br />
+                      Lavest: {kr(k.low)} ({fmtDate(k.lowAt)})
+                    </p>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <div className="chart-block">
+            <h3>Pris per måned</h3>
+            <LineChart
+              series={[1, 3, 6, 12].map((m) => ({ id: `m${m}`, label: LABEL(m), color: COLORS[m], values: past.byMonth[m] }))}
+              startDate={past.start}
+              height={260}
+              format={(v) => kr(v)}
+              ariaLabel="Pris per måned for kurven ved kjøp for 1, 3, 6 og 12 måneder"
+            />
+          </div>
+          <div className="chart-block">
+            <h3>Prisindeks</h3>
+            <p className="fine">100 = prisen første dag i loggen. Under 100 betyr billigere enn da.</p>
+            <LineChart
+              series={[1, 3, 6, 12].map((m) => ({ id: `i${m}`, label: LABEL(m), color: COLORS[m], values: toIndex(past.byMonth[m]) }))}
+              startDate={past.start}
+              height={220}
+              format={(v) => v.toFixed(1).replace('.', ',')}
+              refLine={100}
+              refLabel="Start = 100"
+              ariaLabel="Prisindeks for kurven ved kjøp for 1, 3, 6 og 12 måneder"
+            />
+          </div>
+          <p className="fine">
+            Bakover i tid regnes vanlig pris uten rabattkoder og medlemspriser, og alle smaker med pris regnes som på lager. Varer som ikke lenger selges, er ikke med.
+          </p>
+        </section>
+      )}
+    </div>
+  );
+}

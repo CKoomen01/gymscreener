@@ -22,3 +22,14 @@ test('periodeplan: mer per måned for kort periode, og «rekker» dekker periode
   for (const r of plan) assert.ok(r.lasts >= r.days, `${r.months} mnd rekker ${r.lasts} dager`);
   assert.ok(plan[0].perMonth > plan[3].perMonth);
 });
+
+test('kurvpris bakover i tid bruker prisen som gjaldt den dagen', async () => {
+  const { productsOnDay, toIndex } = await import('../core/basket.js');
+  const prod = { k: 'a', s: 'gymgrossisten', n: 'a', c: 'kreatin', sc: 'monohydrat', g: 500, ag: 500, v: [{ id: 'x', p: 200, st: false, mp: 150 }] };
+  const history = { start: '2026-11-01', series: { 'a|x': { c: [[0, 300], [5, 250]], l: 10 } } };
+  assert.equal(productsOnDay([prod], history, 3)[0].v[0].p, 300);
+  assert.equal(productsOnDay([prod], history, 7)[0].v[0].p, 250);
+  assert.equal(productsOnDay([prod], history, 7)[0].v[0].mp, null);
+  assert.equal(productsOnDay([prod], history, 11).length, 0);
+  assert.deepEqual(toIndex([null, 200, 180, 220]).map((v) => (v === null ? null : Math.round(v))), [null, 100, 90, 110]);
+});
