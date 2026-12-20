@@ -279,3 +279,13 @@ a.buy { white-space: nowrap; }
   .acard-now { align-items: flex-start; text-align: left; }
   .offers.stats th:nth-child(5), .offers.stats td:nth-child(5) { display: table-cell; }
 }
+
+.mode-switch { margin-bottom: 10px; }
+.plan-table { width: 100%; border-collapse: collapse; margin: 14px 0 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; font-size: 14px; }
+.plan-table th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.plan-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.plan-table tbody tr { cursor: pointer; }
+.plan-table tbody tr:hover { background: var(--surface-2); }
+.plan-table tbody tr.on { background: var(--accent-soft); }
+.plan-table td.good { color: var(--good); font-weight: 600; }
+@media (max-width: 640px) { .plan-table th:nth-child(5), .plan-table td:nth-child(5) { display: none; } }

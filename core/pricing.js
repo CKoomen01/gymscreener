@@ -161,29 +161,100 @@ export function packagesFor(prod, unit, target) {
   return Math.max(1, Math.ceil(target / a - 1e-9));
 }
 
+// Anslått frakt når butikken bare viser prisen i kassen
+export const UNKNOWN_SHIPPING = 79;
+
+// Billigste blanding av pakninger i én butikk som dekker minst `need` enheter.
+// cands: [{ a: mengde per pakke, price, ... }]. Grener og avgrenser (få kandidater, få pakker).
+export function cheapestCover(cands, need) {
+  const list = cands.filter((c) => c.a > 0 && c.price > 0).sort((x, y) => x.price / x.a - y.price / y.a);
+  let best = null;
+  const qty = new Array(list.length).fill(0);
+  let steps = 0;
+  function go(i, left, cost) {
+    if (++steps > 20000) return;
+    if (left <= 1e-9) {
+      if (!best || cost < best.cost - 1e-9) best = { cost, qty: [...qty] };
+      return;
+    }
+    if (i >= list.length) return;
+    // Nedre grense: resten kjøpt til beste gjenværende enhetspris
+    if (best && cost + left * (list[i].price / list[i].a) >= best.cost - 1e-9) return;
+    const max = Math.ceil(left / list[i].a - 1e-9);
+    for (let q = max; q >= 0; q--) {
+      qty[i] = q;
+      go(i + 1, left - q * list[i].a, cost + q * list[i].price);
+    }
+    qty[i] = 0;
+  }
+  go(0, need, 0);
+  if (!best) return null;
+  return { cost: best.cost, items: list.map((c, i) => ({ ...c, qty: best.qty[i] })).filter((c) => c.qty > 0) };
+}
+
 // Handlekurv-optimalisering.
 // needs: [{ id, label, filter(prod, variant) -> bool, unit, amount }]
 // products: normaliserte produkter. Returnerer de beste løsningene (butikkfordeling).
+// Per behov og butikk velges billigste blanding av pakningsstørrelser. Deretter prøves det å kjøpe
+// én pakke ekstra der det gjør bestillingen billigere totalt (f.eks. for å nå gratis frakt).
 export function optimizeCart(needs, products, settings, promosByShop, opts = {}) {
   const maxShops = opts.maxShops || 3;
   const perNeed = needs.map((need) => {
     const byShop = new Map();
     for (const prod of products) {
+      const a = amountPerPackage(prod, need.unit);
+      if (!a) continue;
+      // Billigste smak/variant per produkt
+      let pick = null;
       for (const v of prod.v) {
         if (!v.st || !need.filter(prod, v)) continue;
-        const qty = packagesFor(prod, need.unit, need.amount);
-        if (!qty) continue;
         const up = unitPrice(v, prod.s, settings);
-        const cost = up.price * qty;
-        const cur = byShop.get(prod.s);
-        if (!cur || cost < cur.cost) byShop.set(prod.s, { shop: prod.s, prod, v, qty, price: up.price, onSale: up.onSale, kind: up.kind, cost });
+        if (!pick || up.price < pick.price) pick = { prod, v, a, price: up.price, onSale: up.onSale, kind: up.kind };
       }
+      if (!pick) continue;
+      if (!byShop.has(prod.s)) byShop.set(prod.s, []);
+      byShop.get(prod.s).push(pick);
+    }
+    const options = [];
+    for (const [shop, all] of byShop) {
+      // Kandidater: de 6 beste på enhetspris + de 3 billigste pakkene (for små behov)
+      const byUnit = [...all].sort((x, y) => x.price / x.a - y.price / y.a).slice(0, 6);
+      const byPrice = [...all].sort((x, y) => x.price - y.price).slice(0, 3);
+      const cands = [...new Set([...byUnit, ...byPrice])];
+      const cover = cheapestCover(cands, need.amount);
+      if (cover) options.push({ shop, cost: cover.cost, items: cover.items.map((it) => ({ ...it, need: need.id })), cands });
     }
     // De 5 billigste butikkene per behov er nok kandidater
-    return [...byShop.values()].sort((a, b) => a.cost - b.cost).slice(0, 5);
+    return options.sort((a, b) => a.cost - b.cost).slice(0, 5);
   });
   if (perNeed.some((c) => !c.length)) {
     return { solutions: [], missing: needs.filter((_, i) => !perNeed[i].length).map((n) => n.label) };
+  }
+  const lineOf = (p) => ({ price: p.price, onSale: p.onSale, qty: p.qty, cat: p.prod.c, kg: (p.prod.g || 0) / 1000, name: `${p.prod.b || ''} ${p.prod.n}`, sd: p.prod.sd });
+  const totalOf = (s, items) => orderTotal(s, items.map(lineOf), settings, promosByShop?.[s]);
+  const orderCache = new Map();
+  function bestOrder(s, picks) {
+    const key = s + '|' + picks.map((p) => p.items.map((it) => it.prod.k + it.v.id + 'x' + it.qty).join(',')).join(';');
+    if (orderCache.has(key)) return orderCache.get(key);
+    let items = picks.flatMap((p) => p.items.map((it) => ({ ...it })));
+    let res = totalOf(s, items);
+    // Fyll opp: én pakke til av en kandidat, så lenge totalen faller (maks 4 runder)
+    const extras = picks.flatMap((p) => p.cands.map((c) => ({ ...c, need: p.items[0].need })));
+    for (let round = 0; round < 4 && res.shipping > 0; round++) {
+      let better = null;
+      for (const c of extras) {
+        const idx = items.findIndex((it) => it.prod.k === c.prod.k && it.v.id === c.v.id);
+        const next = idx >= 0 ? items.map((it, j) => (j === idx ? { ...it, qty: it.qty + 1 } : it)) : [...items, { ...c, qty: 1 }];
+        const r = totalOf(s, next);
+        if (r.total < (better ? better.res.total : res.total) - 0.5) better = { items: next, res: r };
+      }
+      if (!better) break;
+      items = better.items.map((it) => ({ ...it, extra: it.extra || false }));
+      res = better.res;
+    }
+    const out = { ...res, shop: s, items };
+    orderCache.set(key, out);
+    return out;
   }
   const solutions = [];
   const idx = new Array(needs.length).fill(0);
@@ -194,13 +265,14 @@ export function optimizeCart(needs, products, settings, promosByShop, opts = {})
     const pick = idx.map((k, i) => perNeed[i][k]);
     const shops = new Set(pick.map((p) => p.shop));
     if (shops.size <= maxShops) {
-      const orders = [...shops].map((s) => {
-        const items = pick.filter((p) => p.shop === s);
-        const lines = items.map((p) => ({ price: p.price, onSale: p.onSale, qty: p.qty, cat: p.prod.c, kg: (p.prod.g || 0) / 1000, name: `${p.prod.b || ''} ${p.prod.n}`, sd: p.prod.sd }));
-        return { ...orderTotal(s, lines, settings, promosByShop?.[s]), items };
-      });
+      const orders = [...shops].map((s) => bestOrder(s, pick.filter((p) => p.shop === s)));
       const total = orders.reduce((s, o) => s + o.total, 0);
-      solutions.push({ total, orders, unknownShipping: orders.some((o) => o.shippingUnknown) });
+      // Mengde kjøpt per behov (for «rekker til»)
+      const bought = {};
+      for (const o of orders) for (const it of o.items) bought[it.need] = (bought[it.need] || 0) + it.a * it.qty;
+      // Ukjent frakt regnes som et anslag når løsningene rangeres, så de ikke vinner bare fordi frakten mangler
+      const unknown = orders.filter((o) => o.shippingUnknown).length;
+      solutions.push({ total, rankTotal: total + unknown * UNKNOWN_SHIPPING, orders, bought, unknownShipping: orders.some((o) => o.shippingUnknown) });
     }
     let i = 0;
     while (i < idx.length) {
@@ -211,13 +283,44 @@ export function optimizeCart(needs, products, settings, promosByShop, opts = {})
     }
     if (i === idx.length) break;
   }
-  solutions.sort((a, b) => a.total - b.total);
+  solutions.sort((a, b) => a.rankTotal - b.rankTotal);
   const seen = new Set();
   const uniq = solutions.filter((s) => {
-    const k = s.orders.map((o) => o.shop + ':' + o.items.map((it) => it.prod.k + it.v.id).join(',')).sort().join('|');
+    const k = s.orders.map((o) => o.shop + ':' + o.items.map((it) => it.prod.k + it.v.id + 'x' + it.qty).join(',')).sort().join('|');
     if (seen.has(k)) return false;
     seen.add(k);
     return true;
   });
-  return { solutions: uniq.slice(0, 5), missing: [] };
+  return { solutions: uniq.slice(0, opts.top || 5), missing: [] };
+}
+
+// Standard dagsbehov per kategori (kan endres per vare i handlekurven)
+export const DAILY = {
+  protein: { unit: 'kgProtein', perDay: 0.03 },
+  kreatin: { unit: 'kgActive', perDay: 0.005 },
+  pwo: { unit: 'kg', perDay: 0.01 },
+  aminosyrer: { unit: 'kg', perDay: 0.01 },
+  gainer: { unit: 'kg', perDay: 0.1 },
+  barer: { unit: 'stk', perDay: 1 },
+  drikke: { unit: 'stk', perDay: 1 },
+  vitaminer: { unit: 'doser', perDay: 1 },
+};
+
+export const PERIODS = [
+  { months: 1, days: 30 },
+  { months: 3, days: 91 },
+  { months: 6, days: 182 },
+  { months: 12, days: 365 },
+];
+
+// Beste bestilling for hver periode. needs har perDay (i behovets enhet) i stedet for amount.
+// Hver periode regnes som ett kjøp som dekker hele perioden.
+export function planPeriods(needs, products, settings, promosByShop, opts = {}) {
+  return (opts.periods || PERIODS).map((per) => {
+    const ns = needs.map((n) => ({ ...n, amount: n.perDay * per.days }));
+    const res = optimizeCart(ns, products, settings, promosByShop, { ...opts, top: 3 });
+    const best = res.solutions[0] || null;
+    const lasts = best ? Math.min(...needs.map((n) => (best.bought[n.id] || 0) / n.perDay)) : null;
+    return { ...per, result: res, best, lasts, perMonth: best ? best.rankTotal / (per.days / 30.44) : null };
+  });
 }
