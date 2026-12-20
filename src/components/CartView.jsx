@@ -22,6 +22,19 @@ function newNeed(cat = 'protein') {
   return { id: nextId++, cat, subs: [], groups: [], q: '', amount: cat === 'barer' || cat === 'drikke' ? 12 : cat === 'vitaminer' ? 90 : 1, unit: defaultUnit(cat), allowShort: false };
 }
 
+
+// Påpeker overlapp: en multivitamin som allerede gir mye magnesium eller D-vitamin
+function overlapNote(sol) {
+  const items = sol.orders.flatMap((o) => o.items);
+  const multi = items.find((it) => it.prod.sc === 'multi' && it.prod.ad);
+  if (!multi) return null;
+  const notes = [];
+  if (multi.prod.ad.mg >= 150 && items.some((it) => it.prod.sc === 'magnesium')) notes.push(`${Math.round(multi.prod.ad.mg)} mg magnesium`);
+  if (multi.prod.ad.d >= 20 && items.some((it) => it.prod.sc === 'd')) notes.push(`${Math.round(multi.prod.ad.d)} µg D-vitamin`);
+  if (!notes.length) return null;
+  return `Multivitaminen gir allerede ${notes.join(' og ')} per dag. Du trenger kanskje ikke kjøpe dette i tillegg.`;
+}
+
 export default function CartView({ products, settings, promos, live }) {
   const [needs, setNeeds] = useStored('cart-v1', [newNeed('protein'), newNeed('kreatin')]);
   const [maxShops, setMaxShops] = useStored('cart-max', 2);
@@ -174,6 +187,7 @@ export default function CartView({ products, settings, promos, live }) {
                     <strong>{kr(o.total)}</strong>
                   </dd>
                 </dl>
+                {overlapNote(sol) && o === sol.orders[sol.orders.length - 1] && <p className="notice small">{overlapNote(sol)}</p>}
                 {o.missingForFree > 0 && o.shipping > 0 && (
                   <p className="muted small">
                     Du mangler {kr(o.missingForFree)} på gratis frakt ({kr(o.shipping)} i frakt nå).

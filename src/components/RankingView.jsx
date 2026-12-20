@@ -9,7 +9,7 @@ import { LIVE_TOP_N } from '../config.js';
 import ProductCard from './ProductCard.jsx';
 
 const UNITS = CAT_UNITS;
-const QTY_LABEL = { kg: 'kg', kgProtein: 'kg rent protein', kgActive: 'kg kreatin', stk: 'stk', gProtein: 'g protein', doser: 'dagsdoser' };
+const QTY_LABEL = { kg: 'kg', kgProtein: 'kg rent protein', kgActive: 'kg kreatin', stk: 'stk', gProtein: 'g protein', doser: 'dagsdoser', gO3: 'g EPA+DHA' };
 const GROUPS = [...FLAVOR_GROUPS.map(([n]) => n), 'Annen smak', 'Ikke oppgitt'];
 
 const DEFAULT = { cat: 'protein', subs: [], groups: [], flavor: '', shops: [], hideShort: false, showOut: false, q: '', unit: 'kgProtein', qty: '', sort: 'price', onlyCheap: false };
@@ -21,7 +21,9 @@ export default function RankingView({ products, settings, promos, live, history 
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const toggleIn = (key, val) => setF((x) => ({ ...x, [key]: x[key].includes(val) ? x[key].filter((y) => y !== val) : [...x[key], val] }));
 
-  const unit = UNITS[f.cat].includes(f.unit) ? f.unit : defaultUnit(f.cat);
+  // «kr/g EPA+DHA» gir bare mening når bare omega-3 er valgt
+  const units = UNITS[f.cat].filter((u) => u !== 'gO3' || (f.subs.length === 1 && f.subs[0] === 'omega3'));
+  const unit = units.includes(f.unit) ? f.unit : defaultUnit(f.cat);
   const filters = { ...f, unit, qty: Number(String(f.qty).replace(',', '.')) || 0 };
   const rows = useMemo(() => rankRows(products, filters, settings, promos, history), [products, JSON.stringify(filters), settings, promos, history]);
   const histDays = useMemo(() => (history ? dayIndex(history.start, osloDate()) + 1 : 0), [history]);
@@ -56,7 +58,7 @@ export default function RankingView({ products, settings, promos, live, history 
         <div className="field">
           <label>Sorter etter</label>
           <div className="seg">
-            {UNITS[f.cat].map((u) => (
+            {units.map((u) => (
               <button key={u} className={unit === u ? 'on' : ''} onClick={() => set({ unit: u })}>
                 {UNIT_LABEL[u]}
               </button>
@@ -170,7 +172,7 @@ export default function RankingView({ products, settings, promos, live, history 
         </div>
         {without > 0 && (
           <p className="muted small">
-            {without} produkter mangler data for {UNIT_LABEL[unit]} (f.eks. ukjent proteininnhold eller vekt) og vises nederst.
+            {without} produkter mangler data for {UNIT_LABEL[unit]} ({f.cat === 'vitaminer' ? 'f.eks. ukjent døgndose eller innhold' : 'f.eks. ukjent proteininnhold eller vekt'}) og vises nederst.
           </p>
         )}
         {rows.length === 0 && (

@@ -52,6 +52,18 @@ export function Breakdown({ row, qtyMode }) {
   );
 }
 
+
+const fmtNum = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
+// «2 kapsler», «1 tablett» ut fra pakningens enhet
+function unitWord(prod, n) {
+  const u = prod.cu || '';
+  if (/tab/.test(u)) return n === 1 ? 'tablett' : 'tabletter';
+  if (/gumm/.test(u)) return 'gummies';
+  if (/softgel/.test(u)) return n === 1 ? 'softgel' : 'softgels';
+  if (/kap/.test(u)) return n === 1 ? 'kapsel' : 'kapsler';
+  return 'stk';
+}
+
 export default function ProductCard({ rank, row, unit, qtyMode, live }) {
   const [open, setOpen] = useState(false);
   const { prod, v, up, matching, metric, order, qty } = row;
@@ -80,6 +92,15 @@ export default function ProductCard({ rank, row, unit, qtyMode, live }) {
           {prod.pu && (prod.c === 'barer' || prod.c === 'drikke') && <span>{String(prod.pu).replace('.', ',')} g protein/stk</span>}
           {prod.ag && prod.c === 'kreatin' && prod.sc !== 'monohydrat' && <span>{String(prod.ag).replace('.', ',')} g kreatin</span>}
           {prod.dd && <span>{prod.dd} dagsdoser</span>}
+          {prod.upd && <span>{prod.upd} {unitWord(prod, prod.upd)}/dag</span>}
+          {prod.ad?.o3 && <span>{fmtNum(prod.ad.o3)} mg EPA+DHA/dag</span>}
+          {prod.ad?.d && (
+            <span className={prod.ad.d > 100 ? 'warn-text' : undefined} title={prod.ad.d > 100 ? 'Over øvre trygge grense for voksne (100 µg per dag)' : undefined}>
+              {fmtNum(prod.ad.d)} µg D-vitamin/dag
+            </span>
+          )}
+          {prod.ad?.mg && <span>{fmtNum(prod.ad.mg)} mg magnesium/dag</span>}
+          {prod.tg && <span className="badge">For {prod.tg}</span>}
         </div>
         <div className="flavor">
           {v.f ? (

@@ -13,6 +13,7 @@ Sammenligner priser på kosttilskudd (proteinpulver, kreatin, pre-workout, amino
 - **Rabatter:** Medlemspriser og førstekjøpsrabatter tas bare med for butikkene du krysser av for. Rabattkoder hentes bare fra butikkenes egne sider (forside og egen kodeside), med vilkår som minstebeløp, gyldighet og om koden gjelder nedsatte varer.
 - **Frakt:** Fraktpris og gratisgrense per butikk står i `core/shops.js`. Lavere grenser fra bannere på forsiden plukkes opp automatisk.
 - **Smak:** Hver smak har egen pris og lagerstatus. Utsolgte smaker skjules som standard.
+- **Vitaminer og dose** (`core/dosing.js`): Fra produktteksten leses døgndose (f.eks. «2 kapsler daglig»), antall dagsdoser og innhold per dag: EPA+DHA (omega-3), µg D-vitamin og mg magnesium. Helsepåstander som «effekten oppnås ved 250 mg EPA og DHA» regnes ikke som innhold. Omega-3 kan sorteres på kr per gram EPA+DHA. Produkter for barn, gravide, 50+, kvinner eller menn merkes. Handlekurven sier fra når en multivitamin allerede dekker magnesium eller D-vitamin.
 
 ## Mapper
 

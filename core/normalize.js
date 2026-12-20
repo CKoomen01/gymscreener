@@ -1,5 +1,6 @@
 // Gjør rådata fra skraperne om til sammenlignbare produkter:
 // kategori, nettovekt, proteininnhold, aktiv mengde (kreatin), dagsdoser, smaksgrupper og matchnøkkel.
+import { dosing, targetGroup } from './dosing.js';
 
 export const CATEGORIES = {
   protein: { label: 'Proteinpulver', unit: 'kg' },
@@ -78,16 +79,19 @@ export function parseVolume(text) {
   return Math.round(m[2].toLowerCase() === 'l' ? v * 1000 : m[2].toLowerCase() === 'dl' ? v * 100 : m[2].toLowerCase() === 'cl' ? v * 10 : v);
 }
 
-const COUNT_RE = /(\d{1,4})\s*(?:stk\.?|-?pack|-?pk|pakk?|kapsler|kaps\.?|caps(?:ules)?|kapsel|tabletter|tabl?\.?|tabs|softgels?|gummies|gummier|tyggetabletter|vegikapsler|vegicaps|sticks|shots|bokser|flasker|brett|barer|bars)\b/i;
+const COUNT_RE = /(?<![a-zæøå])(\d{1,4})[\s-]*(?:stk\.?|-?pack|-?pk|pakk?|kapsler|kaps\.?|kap\.?|kpsl\.?|soft ?caps(?:ules)?|soft ?gels?|caps(?:ules)?|kapsel|tablets?|tabletter|tabl?\.?|tabs|softgels?|gummies|gummier|tyggetabletter|vegikapsler|vegicaps|sticks|shots|bokser|flasker|brett|barer|bars)\b/i;
 
 export function parseCount(text) {
   const t = String(text || '');
   let m = t.match(/(\d{1,3})\s*[x×]\s*\d+(?:[.,]\d+)?\s*(g|ml|cl)\b/i) || t.match(/(?:^|[\s:&])(\d{1,2})\s*[x×]\s+.{0,40}?\d+(?:[.,]\d+)?\s*(g|ml|cl)\b/i);
   if (m) return { count: Number(m[1]), unit: 'stk' };
+  // «120x1000mg», «90x40mcg»: antall kapsler × innhold per kapsel
+  m = t.match(/(\d{2,4})\s*[x×]\s*\d+(?:[.,]\d+)?\s*(mg|mcg|µg|μg|ie|iu)\b/i);
+  if (m) return { count: Number(m[1]), unit: 'kapsler' };
   m = t.match(COUNT_RE);
   if (m) {
     const w = m[0].toLowerCase();
-    const unit = /kaps|caps/.test(w) ? 'kapsler' : /tab/.test(w) ? 'tabletter' : /softgel/.test(w) ? 'softgels' : /gumm/.test(w) ? 'gummies' : 'stk';
+    const unit = /kap|caps|kpsl/.test(w) ? 'kapsler' : /tab/.test(w) ? 'tabletter' : /softgel/.test(w) ? 'softgels' : /gumm/.test(w) ? 'gummies' : 'stk';
     return { count: Number(m[1]), unit };
   }
   return null;
@@ -156,8 +160,9 @@ export function classify(raw) {
   const v = (s, sub) => (s ? { cat: 'vitaminer', sub } : null);
   return (
     v(/omega|fiskeolje|fish ?oil|krill|tran\b|cod liver/.test(name), 'omega3') ||
-    v(/multi ?vitamin|multivit|multi\b|daily vitamin|allround/.test(name), 'multi') ||
-    v(/d[\s-]?vitamin|vitamin d|\bd3\b|d-?pearls/.test(name), 'd') ||
+    v(/multi ?vitamin|multivit|multi\b|daily vitamin|allround/.test(name) && !/multi ?(zink|zinc|sink|magnesium|mineral)/.test(name), 'multi') ||
+    v(/(folsyre|folat|folic|\bb12\b|b-?kompleks|b-?complex)/.test(name) && !/vitamin d\b|\bd3\b|\bd-vitamin/.test(name), 'b') ||
+    v(/\bd[\s-]?vitamin|vitamin d\b|vitamin d3|\bd3\b|d-?pearls/.test(name), 'd') ||
     v(/magnesium/.test(name), 'magnesium') ||
     v(/\bsink\b|zink|zinc|\bzma\b/.test(name), 'sink') ||
     v(/c[\s-]?vitamin|vitamin c|ester-?c/.test(name), 'c') ||
@@ -335,7 +340,7 @@ export function normalize(raw) {
     let grams = gramsTotal;
     // Sikkerhetssjekk for «N x»-pakker (barer, drikke, gels): under 6 kr per stk er i praksis stykkpris.
     // Har siden både eske- og stykkpris, beholdes esken; har den bare stykkpris, regnes det per stk.
-    if ((cnt?.unit === 'stk' || ['barer', 'drikke'].includes(cls.cat)) && cnt?.count > 1) {
+    if ((cnt?.unit === 'stk' || ['barer', 'drikke'].includes(cls.cat)) && cnt?.count > 1 && cls.cat !== 'vitaminer') {
       const perPiece = vars.filter((x) => x.price / cnt.count < 6);
       if (perPiece.length === vars.length) {
         if (grams) grams = Math.round(grams / cnt.count);
@@ -356,7 +361,9 @@ export function normalize(raw) {
       }
     }
     const ag = cls.cat === 'kreatin' ? creatineGrams(raw, sub, grams, cnt?.count) : null;
-    const dd = cls.cat === 'vitaminer' ? dailyDoses(raw, cnt?.count) : null;
+    // Vitaminer: døgndose og innhold per dag fra produktteksten (core/dosing.js), ellers den gamle enkle regelen
+    const dose = cls.cat === 'vitaminer' ? dosing(raw, cnt?.count, sub) : null;
+    const dd = cls.cat === 'vitaminer' ? dose.dd || dailyDoses(raw, cnt?.count) : null;
     const nameFlavor = FLAVORED.has(cls.cat) ? flavorFromName(raw.name) : null;
     const v = vars.map((x) => {
       const f = x.flavor || nameFlavor;
@@ -389,6 +396,9 @@ export function normalize(raw) {
       pu,
       ag: ag ? Math.round(ag * 10) / 10 : null,
       dd,
+      upd: dose?.upd || null,
+      ad: dose?.ad || null,
+      tg: cls.cat === 'vitaminer' ? targetGroup(raw.name) : null,
       sd: raw.shortDate || v.some((x) => x.x) ? 1 : 0,
       pr: raw.promoText || null,
       v,
