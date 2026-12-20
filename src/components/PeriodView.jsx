@@ -47,6 +47,8 @@ function flavorText(it, flavors) {
   return `Smak: ${it.v.f}${same.length ? ` (eller ${same.length} ${same.length === 1 ? 'annen smak' : 'andre smaker'} til samme pris: ${same.slice(0, 3).map((v) => v.f).join(', ')}${same.length > 3 ? ' …' : ''})` : ''}`;
 }
 
+const pctSigned = (x) => `${x > 0.0005 ? '+' : x < -0.0005 ? '−' : '±'}${Math.abs(x * 100).toFixed(1).replace('.', ',')} %`;
+
 export default function PeriodView({ products, settings, promos, history, goTo }) {
   const [picked, setPicked] = useStored('plan-picks', DEFAULT_PICKS);
   const [months, setMonths] = useState(3);
@@ -106,20 +108,34 @@ export default function PeriodView({ products, settings, promos, history, goTo }
     return { start: dateOf(history.start, days[0]).toISOString().slice(0, 10), firstDay: days[0], byMonth };
   }, [history, needs, products, settings, maxShops]);
 
-  // Nøkkeltall per periode: nå, laveste (og når), mot start
+  // Valgt tidsrom for grafene (måneder bakover, 0 = hele loggen)
+  const [span, setSpan] = useStored('plan-range', 0);
+  const spanDays = past ? past.byMonth[1].length : 0;
+  const view = useMemo(() => {
+    if (!past) return null;
+    const len = past.byMonth[1].length;
+    const want = span ? Math.round(span * 30.44) : len;
+    const cut = Math.max(0, len - want);
+    const byMonth = Object.fromEntries(Object.entries(past.byMonth).map(([m, v]) => [m, v.slice(cut)]));
+    return { byMonth, firstDay: past.firstDay + cut, start: dateOf(history.start, past.firstDay + cut).toISOString().slice(0, 10), days: len - cut };
+  }, [past, span, history]);
+
+  // Nøkkeltall per periode i valgt tidsrom: nå, start, endring, laveste og høyeste
   const kpis = useMemo(() => {
-    if (!past) return [];
+    if (!view) return [];
     return [1, 3, 6, 12].map((m) => {
-      const vals = past.byMonth[m];
-      const idx = toIndex(vals);
+      const vals = view.byMonth[m];
       const known = vals.map((v, i) => [v, i]).filter(([v]) => v !== null);
       if (!known.length) return { m, now: null };
       const [low, lowAt] = known.reduce((a, b) => (b[0] < a[0] ? b : a));
+      const [high, highAt] = known.reduce((a, b) => (b[0] > a[0] ? b : a));
+      const first = known[0][0];
       const now = known[known.length - 1][0];
       const mean = known.reduce((a, [v]) => a + v, 0) / known.length;
-      return { m, now, low, lowAt: dateOf(history.start, past.firstDay + lowAt), index: idx[known[known.length - 1][1]], vsMean: (now - mean) / mean };
+      const at = (i) => dateOf(history.start, view.firstDay + i);
+      return { m, now, first, change: now / first - 1, low, lowAt: at(lowAt), high, highAt: at(highAt), vsMean: (now - mean) / mean };
     });
-  }, [past, history]);
+  }, [view, history]);
 
   const toCart = () => {
     const ns = PLAN_ITEMS.filter((i) => picked.includes(i.id)).map((i, n) => ({ id: Date.now() + n, cat: i.cat, subs: i.subs, groups: i.id === 'protein' ? flavors : [], q: '', amount: 1, unit: i.unit, perDay: doseOf(i, doses) ? String(doseOf(i, doses)) : i.show, allowShort: false }));
@@ -276,6 +292,18 @@ export default function PeriodView({ products, settings, promos, history, goTo }
             </p>
           </header>
 
+          <div className="range-pick" role="group" aria-label="Tidsrom">
+            <span className="label">Tidsrom</span>
+            {[1, 3, 6, 9, 12, 0].map((m) => {
+              const short = m && spanDays < Math.round(m * 30.44) * 0.9;
+              return (
+                <button key={m} className={span === m ? 'on' : ''} aria-pressed={span === m} disabled={short} title={short ? `Loggen har bare ${spanDays} dager ennå` : undefined} onClick={() => setSpan(m)}>
+                  {m ? `${m} mnd` : 'Alt'}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="kpi-row">
             {kpis.map((k) => (
               <div key={k.m} className="kpi" style={{ '--c': COLORS[k.m] }}>
@@ -288,8 +316,8 @@ export default function PeriodView({ products, settings, promos, history, goTo }
                       {kr(k.now)}
                       <small>/mnd</small>
                     </p>
-                    <p className="kpi-idx">
-                      Indeks <b>{k.index.toFixed(1).replace('.', ',')}</b>
+                    <p className={`kpi-idx ${k.change < -0.005 ? 'down' : k.change > 0.005 ? 'up' : ''}`}>
+                      <b>{pctSigned(k.change)}</b> {view.days >= spanDays ? 'siden start' : `siste ${span} mnd`}
                     </p>
                     <p className="kpi-note">
                       {Math.abs(k.vsMean) < 0.02 ? 'Omtrent som snittet' : k.vsMean < 0 ? `${Math.round(-k.vsMean * 100)} % under snittet` : `${Math.round(k.vsMean * 100)} % over snittet`}
@@ -305,8 +333,8 @@ export default function PeriodView({ products, settings, promos, history, goTo }
           <div className="chart-block">
             <h3>Pris per måned</h3>
             <LineChart
-              series={[1, 3, 6, 12].map((m) => ({ id: `m${m}`, label: LABEL(m), color: COLORS[m], values: past.byMonth[m] }))}
-              startDate={past.start}
+              series={[1, 3, 6, 12].map((m) => ({ id: `m${m}`, label: LABEL(m), color: COLORS[m], values: view.byMonth[m] }))}
+              startDate={view.start}
               height={260}
               format={(v) => kr(v)}
               ariaLabel="Pris per måned for kurven ved kjøp for 1, 3, 6 og 12 måneder"
@@ -314,10 +342,10 @@ export default function PeriodView({ products, settings, promos, history, goTo }
           </div>
           <div className="chart-block">
             <h3>Prisindeks</h3>
-            <p className="fine">100 = prisen første dag i loggen. Under 100 betyr billigere enn da.</p>
+            <p className="fine">100 = prisen {fmtDate(dateOf(history.start, view.firstDay))}, første dag i valgt tidsrom. Under 100 betyr billigere enn da.</p>
             <LineChart
-              series={[1, 3, 6, 12].map((m) => ({ id: `i${m}`, label: LABEL(m), color: COLORS[m], values: toIndex(past.byMonth[m]) }))}
-              startDate={past.start}
+              series={[1, 3, 6, 12].map((m) => ({ id: `i${m}`, label: LABEL(m), color: COLORS[m], values: toIndex(view.byMonth[m]) }))}
+              startDate={view.start}
               height={220}
               format={(v) => v.toFixed(1).replace('.', ',')}
               refLine={100}
@@ -325,8 +353,45 @@ export default function PeriodView({ products, settings, promos, history, goTo }
               ariaLabel="Prisindeks for kurven ved kjøp for 1, 3, 6 og 12 måneder"
             />
           </div>
+          <div className="table-scroll">
+            <table className="change-table">
+              <caption>
+                Endring fra {fmtDate(dateOf(history.start, view.firstDay))} til i dag
+              </caption>
+              <thead>
+                <tr>
+                  <th>Kjøp for</th>
+                  <th className="num">Start</th>
+                  <th className="num">Nå</th>
+                  <th className="num">Endring</th>
+                  <th className="num">Lavest</th>
+                  <th className="num">Høyest</th>
+                </tr>
+              </thead>
+              <tbody>
+                {kpis.filter((k) => k.now !== null).map((k) => (
+                  <tr key={k.m}>
+                    <td>
+                      <span className="key" style={{ background: COLORS[k.m] }} /> {LABEL(k.m).toLowerCase()}
+                    </td>
+                    <td className="num">{kr(k.first)}/mnd</td>
+                    <td className="num">{kr(k.now)}/mnd</td>
+                    <td className={`num ${k.change < -0.005 ? 'down' : k.change > 0.005 ? 'up' : ''}`}>
+                      <b>{pctSigned(k.change)}</b>
+                    </td>
+                    <td className="num">
+                      {kr(k.low)} <span className="muted">({fmtDate(k.lowAt)})</span>
+                    </td>
+                    <td className="num">
+                      {kr(k.high)} <span className="muted">({fmtDate(k.highAt)})</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <p className="fine">
-            Bakover i tid regnes vanlig pris uten rabattkoder og medlemspriser, og alle smaker med pris regnes som på lager. Varer som ikke lenger selges, er ikke med.
+            Bakover i tid regnes vanlig pris uten rabattkoder og medlemspriser. Utsolgte varer er ikke med fra lagerloggen startet 20. desember. Varer som ikke lenger selges, er ikke med.
           </p>
         </section>
       )}
