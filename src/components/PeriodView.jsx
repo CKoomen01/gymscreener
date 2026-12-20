@@ -4,7 +4,7 @@ import { planOnDay, itemOnDay, basketDays, toIndex } from '../../core/basket.js'
 import { osloDate, statsFromPrices } from '../../core/history.js';
 import { kr, shopName, linkFor, sizeLabel } from '../format.js';
 import { useStored } from '../settings.js';
-import { PLAN_ITEMS, DEFAULT_PICKS, DEFAULT_DOSES, doseOf, needsFor } from './planItems.js';
+import { PLAN_ITEMS, DEFAULT_PICKS, DEFAULT_DOSES, PROTEIN_FLAVORS, doseOf, needsFor } from './planItems.js';
 import LineChart from './LineChart.jsx';
 
 const BASE = import.meta.env.BASE_URL;
@@ -41,12 +41,19 @@ function ItemBadge({ b }) {
   );
 }
 
+// Smaken optimeringen valgte, og hvor mange andre smaker på lager som koster det samme
+function flavorText(it, flavors) {
+  const same = it.prod.v.filter((v) => v.st && v.f && v.p === it.v.p && v.id !== it.v.id && (!flavors.length || v.fg?.some((g) => flavors.includes(g))));
+  return `Smak: ${it.v.f}${same.length ? ` (eller ${same.length} ${same.length === 1 ? 'annen smak' : 'andre smaker'} til samme pris: ${same.slice(0, 3).map((v) => v.f).join(', ')}${same.length > 3 ? ' …' : ''})` : ''}`;
+}
+
 export default function PeriodView({ products, settings, promos, history, goTo }) {
   const [picked, setPicked] = useStored('plan-picks', DEFAULT_PICKS);
   const [months, setMonths] = useState(3);
   const [doses, setDoses] = useStored('plan-doses', DEFAULT_DOSES);
   const [maxShops, setMaxShops] = useStored('plan-shops', 3);
-  const needs = useMemo(() => needsFor(picked, doses), [picked, doses]);
+  const [flavors, setFlavors] = useStored('plan-flavors', []);
+  const needs = useMemo(() => needsFor(picked, doses, flavors), [picked, doses, flavors]);
 
   const plan = useMemo(() => (needs.length ? planPeriods(needs, products, settings, promos, { maxShops }) : null), [needs, products, settings, promos, maxShops]);
   const chosen = plan?.find((p) => p.months === months);
@@ -115,7 +122,7 @@ export default function PeriodView({ products, settings, promos, history, goTo }
   }, [past, history]);
 
   const toCart = () => {
-    const ns = PLAN_ITEMS.filter((i) => picked.includes(i.id)).map((i, n) => ({ id: Date.now() + n, cat: i.cat, subs: i.subs, groups: [], q: '', amount: 1, unit: i.unit, perDay: doseOf(i, doses) ? String(doseOf(i, doses)) : i.show, allowShort: false }));
+    const ns = PLAN_ITEMS.filter((i) => picked.includes(i.id)).map((i, n) => ({ id: Date.now() + n, cat: i.cat, subs: i.subs, groups: i.id === 'protein' ? flavors : [], q: '', amount: 1, unit: i.unit, perDay: doseOf(i, doses) ? String(doseOf(i, doses)) : i.show, allowShort: false }));
     localStorage.setItem('gymscreener-cart-v1', JSON.stringify(ns));
     localStorage.setItem('gymscreener-cart-mode', JSON.stringify('period'));
     goTo('handlekurv');
@@ -164,6 +171,23 @@ export default function PeriodView({ products, settings, promos, history, goTo }
                   </label>
                 ))}
               </div>
+            )}
+            {picked.includes('protein') && (
+              <>
+                <p className="label">Smak på proteinpulver{flavors.length ? '' : ' (alle)'}</p>
+                <div className="chips flavor-chips">
+                  {PROTEIN_FLAVORS.map((g) => (
+                    <button key={g} className={`chip small ${flavors.includes(g) ? 'on' : ''}`} aria-pressed={flavors.includes(g)} onClick={() => setFlavors((f) => (f.includes(g) ? f.filter((x) => x !== g) : [...f, g]))}>
+                      {g}
+                    </button>
+                  ))}
+                  {flavors.length > 0 && (
+                    <button className="link" onClick={() => setFlavors([])}>
+                      Alle smaker
+                    </button>
+                  )}
+                </div>
+              </>
             )}
             <p className="label">Maks antall butikker</p>
             <div className="months shops-max">
@@ -225,6 +249,7 @@ export default function PeriodView({ products, settings, promos, history, goTo }
                             {it.qty} × {it.prod.n}
                           </a>
                           <span>{sizeLabel(it.prod)}</span>
+                          {it.prod.c === 'protein' && it.v.f && <small className="receipt-flavor">{flavorText(it, flavors)}</small>}
                         </li>
                       ))}
                     </ul>

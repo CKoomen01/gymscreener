@@ -1,7 +1,7 @@
 // Prisutvikling: daglige prisserier per produkt og butikk, statistikk og kategoritall.
 // Rent funksjonelt (ingen nettleser), slik at det kan testes.
 import { dayIndex, osloDate, seriesKey, statsFromPrices, WINDOW_DAYS } from './history.js';
-import { perUnit } from './pricing.js';
+import { perUnit, isSample } from './pricing.js';
 import { flavorOk, textOk } from './rank.js';
 
 // Daglig pris for én variant på dagene from..to (null der varianten ikke var med i skannet)
@@ -10,8 +10,16 @@ export function variantDaily(history, key, from, to) {
   const s = history?.series?.[key];
   if (!s || !s.c.length) return out;
   let j = 0;
+  let k = 0;
+  const st = s.s?.length ? s.s : null;
   for (let d = Math.max(from, s.c[0][0]); d <= Math.min(to, s.l); d++) {
     while (j + 1 < s.c.length && s.c[j + 1][0] <= d) j++;
+    // Utsolgt den dagen: ingen pris (samme regel som «Billigst per periode»; dager før lagerloggen
+    // startet får første kjente status)
+    if (st) {
+      while (k + 1 < st.length && st[k + 1][0] <= d) k++;
+      if (!st[k][1]) continue;
+    }
     out[d - from] = s.c[j][1];
   }
   return out;
@@ -71,6 +79,7 @@ export function analysisGroups(products, history, f, range) {
     if (f.subs?.length && !f.subs.includes(prod.sc)) continue;
     if (f.shops?.length && !f.shops.includes(prod.s)) continue;
     if (f.hideShort && prod.sd) continue;
+    if (isSample(prod)) continue; // smaksprøver gir urealistisk lav kilopris
     if (!textOk(prod, f.q)) continue;
     const pack = productDaily(history, prod, f.group, from, to);
     if (!pack.some((x) => x !== null)) continue;

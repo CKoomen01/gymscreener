@@ -1,3 +1,9 @@
+import { flavorOk } from '../../core/rank.js';
+import { FLAVOR_GROUPS } from '../../core/normalize.js';
+
+// Smaksgrupper som kan velges for proteinpulver
+export const PROTEIN_FLAVORS = FLAVOR_GROUPS.map(([n]) => n).filter((n) => n !== 'Brus / godteri' && n !== 'Sitrus');
+
 // Varene i handleplanen: dagsbehov i behovets enhet (deles av forsiden og fanen «Billigst per periode»)
 export const PLAN_ITEMS = [
   { id: 'kreatin', label: 'Kreatin', sub: '5 g om dagen', cat: 'kreatin', subs: [], unit: 'kgActive', perDay: 0.005, show: '5' },
@@ -12,12 +18,13 @@ export const DEFAULT_PICKS = ['kreatin', 'multi', 'omega3', 'd'];
 export const DEFAULT_DOSES = { kreatin: 5, protein: 30 };
 export const doseOf = (i, doses) => (i.id in DEFAULT_DOSES ? Number(doses?.[i.id]) || DEFAULT_DOSES[i.id] : null);
 
-export function needsFor(picked, doses) {
+// flavors: smaksgrupper for proteinpulver (tom = alle smaker)
+export function needsFor(picked, doses, flavors = []) {
   return PLAN_ITEMS.filter((i) => picked.includes(i.id)).map((i) => ({
     id: i.id,
     label: i.label,
     unit: i.unit,
     perDay: doseOf(i, doses) ? doseOf(i, doses) / 1000 : i.perDay,
-    filter: (p) => p.c === i.cat && (!i.subs.length || i.subs.includes(p.sc)) && !p.sd && !(i.cat === 'vitaminer' && p.tg),
+    filter: (p, v) => p.c === i.cat && (!i.subs.length || i.subs.includes(p.sc)) && !p.sd && !(i.cat === 'vitaminer' && p.tg) && (i.id !== 'protein' || !flavors.length || !v || flavorOk(v, { groups: flavors })),
   }));
 }

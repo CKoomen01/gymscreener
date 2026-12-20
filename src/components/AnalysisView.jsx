@@ -152,6 +152,7 @@ export default function AnalysisView({ products, history }) {
   const fmt = fmtFor(unit);
   const indexNow = [...cat.index].reverse().find((v) => v !== null);
   const cheapNow = [...cheap.cheapest].reverse().find((v) => v !== null);
+  const cheapFirst = cheap.cheapest.find((v) => v !== null);
   const cheapNowOf = [...cheap.cheapestOf].reverse().find((v) => v !== null);
   const counts = { billig: 0, dyr: 0 };
   for (const g of groups) if (g.best.stats.level) counts[g.best.stats.level] = (counts[g.best.stats.level] || 0) + 1;
@@ -283,15 +284,19 @@ export default function AnalysisView({ products, history }) {
             <span className="kpi-value">{(counts.dyr || 0).toLocaleString('nb-NO')}</span>
           </div>
           <div className="kpi">
-            <span className="kpi-label">Prisendring i perioden</span>
+            <span className="kpi-label">Snittvare i perioden</span>
             <span className="kpi-value">{indexNow ? pct(indexNow / 100 - 1, 1) : '–'}</span>
+          </div>
+          <div className="kpi">
+            <span className="kpi-label">Billigste i perioden</span>
+            <span className="kpi-value">{cheapFirst && cheapNow ? pct(cheapNow / cheapFirst - 1, 1) : '–'}</span>
           </div>
         </div>
 
         <div className="cat-charts">
           <div className="panel chart-panel">
             <h3>Prisindeks – {CATEGORIES[f.cat].label.toLowerCase()}</h3>
-            <p className="muted small">Snittlig prisendring for produktene i utvalget, 100 = periodens start. Under 100 betyr at prisene har falt.</p>
+            <p className="muted small">Snittlig prisendring per vare, 100 = periodens start. Den kan falle mens den billigste varen blir dyrere, for eksempel når de billigste blir utsolgt eller et tilbud slutter. «Billigst per periode» følger den billigste kurven, slik som grafen til høyre.</p>
             <LineChart
               series={[{ id: 'idx', label: 'Prisindeks', color: 'var(--accent)', values: cat.index }]}
               startDate={startDate}

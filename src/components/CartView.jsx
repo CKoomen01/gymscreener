@@ -99,9 +99,8 @@ export default function CartView({ products, settings, promos, live }) {
       </div>
       <p className="muted">
         {mode === 'period'
-          ? 'Legg inn hvor mye du bruker per dag. Siden finner billigste bestilling for 1, 3, 6 og 12 måneder, med frakt og rabatter, og kan blande pakningsstørrelser. '
-          : ''}
-        Legg inn alt du vil kjøpe. Siden finner billigste fordeling mellom butikkene, inkludert frakt, gratisfraktgrenser, rabattkoder og førstekjøpsrabatter du har krysset av for.
+          ? 'Legg inn hvor mye du bruker per dag. Siden finner billigste bestilling for 1, 3, 6 og 12 måneder med frakt, gratisfraktgrenser og rabatter du har krysset av for, og kan blande pakningsstørrelser.'
+          : 'Legg inn alt du vil kjøpe. Siden finner billigste fordeling mellom butikkene, inkludert frakt, gratisfraktgrenser, rabattkoder og førstekjøpsrabatter du har krysset av for.'}
       </p>
       <ol className="needs">
         {needs.map((n) => (
