@@ -29,11 +29,11 @@ export function productsOnDay(products, history, day) {
 }
 
 // Dagene som skal regnes ut (hver dag, eller annenhver når historikken er lang)
-export function basketDays(history, today, maxDays = 365) {
+export function basketDays(history, today, maxDays = 365, points = 60) {
   const end = dayIndex(history.start, today);
   const start = Math.max(0, end - maxDays + 1);
   // Maks ca. 60 punkter, så utregningen holder seg rask når loggen blir et år lang
-  const step = Math.max(1, Math.ceil((end - start + 1) / 60));
+  const step = Math.max(1, Math.ceil((end - start + 1) / points));
   const days = [];
   for (let d = end; d >= start; d -= step) days.unshift(d);
   return days;

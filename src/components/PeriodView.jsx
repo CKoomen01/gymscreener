@@ -4,7 +4,7 @@ import { planOnDay, itemOnDay, basketDays, toIndex } from '../../core/basket.js'
 import { osloDate, statsFromPrices } from '../../core/history.js';
 import { kr, shopName, linkFor, sizeLabel } from '../format.js';
 import { useStored } from '../settings.js';
-import { PLAN_ITEMS, DEFAULT_PICKS, DEFAULT_DOSES, PROTEIN_FLAVORS, doseOf, needsFor } from './planItems.js';
+import { PLAN_ITEMS, PLAN_GROUPS, DEFAULT_PICKS, DEFAULT_DOSES, PROTEIN_FLAVORS, doseOf, needsFor } from './planItems.js';
 import LineChart from './LineChart.jsx';
 
 const BASE = import.meta.env.BASE_URL;
@@ -90,7 +90,7 @@ export default function PeriodView({ products, settings, promos, history, goTo }
   const past = useMemo(() => {
     if (!history || !needs.length) return null;
     const pre = products.filter((p) => needs.some((n) => n.filter(p)));
-    const days = basketDays(history, osloDate());
+    const days = basketDays(history, osloDate(), 365, needs.length > 6 ? 30 : 60);
     const rows = days.map((d) => planOnDay(needs, pre, history, d, settings, { maxShops }));
     const span = days[days.length - 1] - days[0] + 1;
     const byMonth = {};
@@ -131,17 +131,13 @@ export default function PeriodView({ products, settings, promos, history, goTo }
   return (
     <div className="front period">
       <section className="planner" id="planlegg">
-        <header className="section-head">
-          <p className="kicker">Billigst per periode</p>
-          <h2 className="display">Kjøp for én, tre, seks eller tolv måneder</h2>
-          <p className="standfirst">Velg det du bruker. Siden finner den billigste bestillingen for hver periode, fordelt på opptil tre butikker, med frakt og rabatter du har krysset av for.</p>
-        </header>
-        <Photo name="plan.jpg" className="planner-img" />
         <div className="planner-grid">
           <div className="planner-pick">
-            <p className="label">Varer</p>
-            <div className="pick-list">
-              {PLAN_ITEMS.map((i) => (
+            {PLAN_GROUPS.map((grp) => (
+              <React.Fragment key={grp}>
+            <p className="label">{grp}</p>
+            <div className="pick-list compact">
+              {PLAN_ITEMS.filter((i) => i.group === grp).map((i) => (
                 <button
                   key={i.id}
                   className={`pick ${picked.includes(i.id) ? 'on' : ''}`}
@@ -154,6 +150,8 @@ export default function PeriodView({ products, settings, promos, history, goTo }
                 </button>
               ))}
             </div>
+              </React.Fragment>
+            ))}
             {PLAN_ITEMS.some((i) => i.id in DEFAULT_DOSES && picked.includes(i.id)) && (
               <div className="doses">
                 {PLAN_ITEMS.filter((i) => i.id in DEFAULT_DOSES && picked.includes(i.id)).map((i) => (
@@ -162,7 +160,7 @@ export default function PeriodView({ products, settings, promos, history, goTo }
                     <input
                       type="number"
                       min="1"
-                      max={i.id === 'protein' ? 300 : 30}
+                      max={i.id === 'protein' || i.id === 'gainer' ? 300 : 50}
                       step="1"
                       value={doses[i.id] ?? DEFAULT_DOSES[i.id]}
                       onChange={(e) => setDoses((d) => ({ ...d, [i.id]: e.target.value }))}
@@ -221,6 +219,9 @@ export default function PeriodView({ products, settings, promos, history, goTo }
             {plan && <p className="fine">Søylene viser pris per måned. Korte perioder blir dyrere fordi frakten fordeles på færre dager og pakkene er mindre.</p>}
           </div>
 
+          {plan?.[0]?.result?.missing?.length > 0 && (
+            <p className="notice">Fant ingen varer på lager med kjent mengde for: {plan[0].result.missing.join(', ')}. Resten er regnet ut uten dem.</p>
+          )}
           <div className="receipt">
             {!plan && <p className="fine">Velg minst én vare.</p>}
             {chosen && !chosen.best && <p className="fine">Fant ikke nok varer på lager med kjent dose for dette. Prøv å ta bort en vare.</p>}

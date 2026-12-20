@@ -4,18 +4,36 @@ import { FLAVOR_GROUPS } from '../../core/normalize.js';
 // Smaksgrupper som kan velges for proteinpulver
 export const PROTEIN_FLAVORS = FLAVOR_GROUPS.map(([n]) => n).filter((n) => n !== 'Brus / godteri' && n !== 'Sitrus');
 
-// Varene i handleplanen: dagsbehov i behovets enhet (deles av forsiden og fanen «Billigst per periode»)
+// Varene i handleplanen, gruppert: dagsbehov i behovets enhet (deles av forsiden og «Billigst per periode»)
+const g = (id, label, cat, subs, unit, perDay, sub, show, group) => ({ id, label, cat, subs, unit, perDay, sub, show, group });
+const dose = '1 dagsdose';
+export const PLAN_GROUPS = ['Trening', 'Vitaminer og mineraler', 'Annet'];
 export const PLAN_ITEMS = [
-  { id: 'kreatin', label: 'Kreatin', sub: '5 g om dagen', cat: 'kreatin', subs: [], unit: 'kgActive', perDay: 0.005, show: '5' },
-  { id: 'protein', label: 'Proteinpulver', sub: '30 g protein om dagen', cat: 'protein', subs: [], unit: 'kgProtein', perDay: 0.03, show: '30' },
-  { id: 'multi', label: 'Multivitamin', sub: '1 dagsdose', cat: 'vitaminer', subs: ['multi'], unit: 'doser', perDay: 1, show: '1' },
-  { id: 'omega3', label: 'Omega-3', sub: '1 dagsdose', cat: 'vitaminer', subs: ['omega3'], unit: 'doser', perDay: 1, show: '1' },
-  { id: 'd', label: 'D-vitamin', sub: '1 dagsdose', cat: 'vitaminer', subs: ['d'], unit: 'doser', perDay: 1, show: '1' },
-  { id: 'magnesium', label: 'Magnesium', sub: '1 dagsdose', cat: 'vitaminer', subs: ['magnesium'], unit: 'doser', perDay: 1, show: '1' },
+  g('kreatin', 'Kreatin', 'kreatin', [], 'kgActive', 0.005, '5 g om dagen', '5', 'Trening'),
+  g('protein', 'Proteinpulver', 'protein', [], 'kgProtein', 0.03, '30 g protein om dagen', '30', 'Trening'),
+  g('pwo', 'Pre-workout', 'pwo', [], 'kg', 0.01, '10 g om dagen', '10', 'Trening'),
+  g('eaa', 'EAA', 'aminosyrer', ['eaa'], 'kg', 0.01, '10 g om dagen', '10', 'Trening'),
+  g('bcaa', 'BCAA', 'aminosyrer', ['bcaa'], 'kg', 0.005, '5 g om dagen', '5', 'Trening'),
+  g('betaalanin', 'Beta-alanin', 'aminosyrer', ['betaalanin'], 'kg', 0.003, '3 g om dagen', '3', 'Trening'),
+  g('citrullin', 'Citrullin', 'aminosyrer', ['citrullin'], 'kg', 0.006, '6 g om dagen', '6', 'Trening'),
+  g('glutamin', 'Glutamin', 'aminosyrer', ['glutamin'], 'kg', 0.005, '5 g om dagen', '5', 'Trening'),
+  g('gainer', 'Gainer', 'gainer', ['gainer'], 'kg', 0.1, '100 g om dagen', '100', 'Trening'),
+  g('elektrolytter', 'Elektrolytter', 'vitaminer', ['elektrolytter'], 'doser', 1, dose, '1', 'Trening'),
+  g('multi', 'Multivitamin', 'vitaminer', ['multi'], 'doser', 1, dose, '1', 'Vitaminer og mineraler'),
+  g('d', 'D-vitamin', 'vitaminer', ['d'], 'doser', 1, dose, '1', 'Vitaminer og mineraler'),
+  g('c', 'C-vitamin', 'vitaminer', ['c'], 'doser', 1, dose, '1', 'Vitaminer og mineraler'),
+  g('b', 'B-vitamin', 'vitaminer', ['b'], 'doser', 1, dose, '1', 'Vitaminer og mineraler'),
+  g('omega3', 'Omega-3', 'vitaminer', ['omega3'], 'doser', 1, dose, '1', 'Vitaminer og mineraler'),
+  g('magnesium', 'Magnesium', 'vitaminer', ['magnesium'], 'doser', 1, dose, '1', 'Vitaminer og mineraler'),
+  g('sink', 'Sink / ZMA', 'vitaminer', ['sink'], 'doser', 1, dose, '1', 'Vitaminer og mineraler'),
+  g('jern', 'Jern', 'vitaminer', ['jern'], 'doser', 1, dose, '1', 'Vitaminer og mineraler'),
+  g('kalsium', 'Kalsium', 'vitaminer', ['kalsium'], 'doser', 1, dose, '1', 'Vitaminer og mineraler'),
+  g('kollagen', 'Kollagen', 'vitaminer', ['kollagen'], 'doser', 1, dose, '1', 'Annet'),
+  g('barer', 'Proteinbar', 'barer', [], 'stk', 1, '1 bar om dagen', '1', 'Annet'),
 ];
 export const DEFAULT_PICKS = ['kreatin', 'multi', 'omega3', 'd'];
 // Dagsdose i gram som kan endres (kreatin og protein)
-export const DEFAULT_DOSES = { kreatin: 5, protein: 30 };
+export const DEFAULT_DOSES = { kreatin: 5, protein: 30, pwo: 10, eaa: 10, bcaa: 5, betaalanin: 3, citrullin: 6, glutamin: 5, gainer: 100 };
 export const doseOf = (i, doses) => (i.id in DEFAULT_DOSES ? Number(doses?.[i.id]) || DEFAULT_DOSES[i.id] : null);
 
 // flavors: smaksgrupper for proteinpulver (tom = alle smaker)

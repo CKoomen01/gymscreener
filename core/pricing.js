@@ -206,6 +206,10 @@ export function cheapestCover(cands, need) {
 // én pakke ekstra der det gjør bestillingen billigere totalt (f.eks. for å nå gratis frakt).
 export function optimizeCart(needs, products, settings, promosByShop, opts = {}) {
   const maxShops = opts.maxShops || 3;
+  // Antall butikker per behov i det fulle søket: færre jo flere behov, så det holder seg under ca. 20 000
+  // kombinasjoner. Forbedringssøket og «alt fra én butikk» dekker resten.
+  const K = Math.max(1, Math.min(opts.perNeed || 5, Math.floor(Math.pow(20000, 1 / Math.max(1, needs.length)))));
+  const allowSplit = opts.split !== false && needs.length <= 6;
   // Alle butikkers beste dekning per behov (brukes til «alt fra én butikk» og forbedringssøket)
   const allOpts = [];
   const perNeed = needs.map((need, ni) => {
@@ -237,11 +241,11 @@ export function optimizeCart(needs, products, settings, promosByShop, opts = {})
     options.sort((a, b) => a.cost - b.cost);
     allOpts[ni] = options;
     // De 5 billigste butikkene per behov er nok kandidater
-    const singles = options.slice(0, opts.perNeed || 5);
+    const singles = options.slice(0, K);
     // Delt på to butikker: f.eks. en stor pakke ett sted og en liten et annet. Frakten avgjøres når
     // hele kurven regnes sammen, så her beholdes bare delinger som gir lavere varekost enn begge alene.
     const splits = [];
-    if (opts.split !== false) {
+    if (allowSplit) {
       const top = options.slice(0, 4);
       for (let i = 0; i < top.length; i++) {
         for (let j = i + 1; j < top.length; j++) {
@@ -258,7 +262,11 @@ export function optimizeCart(needs, products, settings, promosByShop, opts = {})
     return [...singles, ...splits.slice(0, 2)];
   });
   if (perNeed.some((c) => !c.length)) {
-    return { solutions: [], missing: needs.filter((_, i) => !perNeed[i].length).map((n) => n.label) };
+    // Regn ut resten, og si fra hvilke varer som ikke finnes på lager med kjent mengde
+    const missing = needs.filter((_, i) => !perNeed[i].length).map((n) => n.label);
+    const rest = needs.filter((_, i) => perNeed[i].length);
+    if (!rest.length) return { solutions: [], missing };
+    return { ...optimizeCart(rest, products, settings, promosByShop, opts), missing };
   }
   const lineOf = (p) => ({ price: p.price, onSale: p.onSale, qty: p.qty, cat: p.prod.c, kg: (p.prod.g || 0) / 1000, name: `${p.prod.b || ''} ${p.prod.n}`, sd: p.prod.sd });
   const totalOf = (s, items) => orderTotal(s, items.map(lineOf), settings, promosByShop?.[s]);
@@ -326,10 +334,32 @@ export function optimizeCart(needs, products, settings, promosByShop, opts = {})
       if (sol) solutions.push(sol);
     }
   }
+  // 2b) Mange varer: prøv hver kombinasjon av opptil maxShops butikker, med billigste valg per vare
+  //     innenfor kombinasjonen. Gir gode startpunkter når det fulle søket må begrenses.
+  const phase1 = solutions.length;
+  if (needs.length > 6 || !solutions.length) {
+    const shopIds = [...new Set(allOpts.flatMap((list) => list.filter((o) => o.shops.length === 1).map((o) => o.shops[0])))];
+    const sets = [];
+    const rec = (start, cur) => {
+      if (cur.length) sets.push(cur);
+      if (cur.length === maxShops) return;
+      for (let i = start; i < shopIds.length; i++) rec(i + 1, [...cur, shopIds[i]]);
+    };
+    rec(0, []);
+    for (const set of sets) {
+      const pick = allOpts.map((list) => list.find((o) => o.shops.length === 1 && set.includes(o.shops[0])));
+      if (!pick.every(Boolean)) continue;
+      const sol = evaluate(pick);
+      if (sol) solutions.push(sol);
+    }
+  }
   // 3) Forbedringssøk: flytt ett behov om gangen til en hvilken som helst butikk (også utenfor de
   //    billigste per vare) så lenge totalen med frakt faller. Starter fra de beste løsningene så langt.
-  solutions.sort((a, b) => a.rankTotal - b.rankTotal);
-  for (const start of solutions.slice(0, opts.polish ?? 6)) {
+  // Startpunkter: de beste fra hvert av søkene over, så ingen av dem fortrenger den andre
+  const nStart = opts.polish ?? 6;
+  const byRank = (a, b) => a.rankTotal - b.rankTotal;
+  const starts = [...solutions.slice(0, phase1).sort(byRank).slice(0, nStart), ...solutions.slice(phase1).sort(byRank).slice(0, nStart)];
+  for (const start of starts) {
     let cur = start;
     for (let round = 0; round < 6; round++) {
       let better = null;
@@ -382,7 +412,7 @@ export function planPeriods(needs, products, settings, promosByShop, opts = {}) 
     const ns = needs.map((n) => ({ ...n, amount: n.perDay * per.days }));
     const res = optimizeCart(ns, products, settings, promosByShop, { ...opts, top: 3 });
     const best = res.solutions[0] || null;
-    const lasts = best ? Math.min(...needs.map((n) => (best.bought[n.id] || 0) / n.perDay)) : null;
+    const lasts = best ? Math.min(...needs.filter((n) => best.bought[n.id] != null).map((n) => best.bought[n.id] / n.perDay)) : null;
     return { ...per, result: res, best, lasts, perMonth: best ? best.rankTotal / (per.days / 30.44) : null };
   });
 }
