@@ -50,3 +50,14 @@ test('smaksprøver rangeres ikke, og utsolgte dager telles ikke bakover i tid', 
   assert.equal(productsOnDay([prod(true)], h, 3).length, 0);
   assert.equal(productsOnDay([prod(true)], h, 4).length, 1);
 });
+
+test('alt fra én butikk vurderes, også når butikken ikke er billigst på noen vare', async () => {
+  const { optimizeCart } = await import('../core/pricing.js');
+  const prod = (k, s, sc, price) => ({ k, s, n: k, c: 'kreatin', sc, g: 500, ag: 500, v: [{ id: k, p: price, st: true }] });
+  const products = [prod('a1', 'gymgrossisten', 'mono', 100), prod('b1', 'sportylab', 'hcl', 100), prod('a2', 'bodylab', 'mono', 105), prod('b2', 'bodylab', 'hcl', 105)];
+  const need = (id, sc) => ({ id, label: id, unit: 'kgActive', amount: 0.5, filter: (p) => p.sc === sc });
+  const r = optimizeCart([need('a', 'mono'), need('b', 'hcl')], products, { delivery: 'cheapest' }, {}, { perNeed: 1, split: false });
+  const best = r.solutions[0];
+  assert.equal(best.orders.length, 1);
+  assert.equal(best.orders[0].shop, 'bodylab');
+});

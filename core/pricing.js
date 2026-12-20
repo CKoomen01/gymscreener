@@ -206,7 +206,9 @@ export function cheapestCover(cands, need) {
 // én pakke ekstra der det gjør bestillingen billigere totalt (f.eks. for å nå gratis frakt).
 export function optimizeCart(needs, products, settings, promosByShop, opts = {}) {
   const maxShops = opts.maxShops || 3;
-  const perNeed = needs.map((need) => {
+  // Alle butikkers beste dekning per behov (brukes til «alt fra én butikk» og forbedringssøket)
+  const allOpts = [];
+  const perNeed = needs.map((need, ni) => {
     const byShop = new Map();
     for (const prod of products) {
       if (isSample(prod)) continue;
@@ -233,6 +235,7 @@ export function optimizeCart(needs, products, settings, promosByShop, opts = {})
       if (cover) options.push({ need: need.id, shops: [shop], cost: cover.cost, items: cover.items.map((it) => ({ ...it, need: need.id })), cands });
     }
     options.sort((a, b) => a.cost - b.cost);
+    allOpts[ni] = options;
     // De 5 billigste butikkene per behov er nok kandidater
     const singles = options.slice(0, opts.perNeed || 5);
     // Delt på to butikker: f.eks. en stor pakke ett sted og en liten et annet. Frakten avgjøres når
@@ -251,6 +254,7 @@ export function optimizeCart(needs, products, settings, promosByShop, opts = {})
       }
       splits.sort((a, b) => a.cost - b.cost);
     }
+    allOpts[ni] = [...options, ...splits.slice(0, 2)];
     return [...singles, ...splits.slice(0, 2)];
   });
   if (perNeed.some((c) => !c.length)) {
@@ -284,23 +288,26 @@ export function optimizeCart(needs, products, settings, promosByShop, opts = {})
     return out;
   }
   const solutions = [];
+  // Regner ut en fordeling (ett valg per behov). Null hvis den bruker for mange butikker.
+  function evaluate(pick) {
+    const shops = new Set(pick.flatMap((p) => p.shops));
+    if (shops.size > maxShops) return null;
+    const orders = [...shops].map((s) => bestOrder(s, pick.filter((p) => p.shops.includes(s))));
+    const total = orders.reduce((s, o) => s + o.total, 0);
+    // Mengde kjøpt per behov (for «rekker til»)
+    const bought = {};
+    for (const o of orders) for (const it of o.items) bought[it.need] = (bought[it.need] || 0) + it.a * it.qty;
+    // Ukjent frakt regnes som et anslag når løsningene rangeres, så de ikke vinner bare fordi frakten mangler
+    const unknown = orders.filter((o) => o.shippingUnknown).length;
+    return { total, rankTotal: total + unknown * UNKNOWN_SHIPPING, orders, bought, unknownShipping: unknown > 0, pick };
+  }
   const idx = new Array(needs.length).fill(0);
   const limit = 200000;
   let evaluated = 0;
-  // Gå gjennom alle kombinasjoner (maks 5^N, N er antall behov)
+  // 1) Alle kombinasjoner av de billigste butikkene per behov (maks 7^N, N er antall behov)
   while (evaluated++ < limit) {
-    const pick = idx.map((k, i) => perNeed[i][k]);
-    const shops = new Set(pick.flatMap((p) => p.shops));
-    if (shops.size <= maxShops) {
-      const orders = [...shops].map((s) => bestOrder(s, pick.filter((p) => p.shops.includes(s))));
-      const total = orders.reduce((s, o) => s + o.total, 0);
-      // Mengde kjøpt per behov (for «rekker til»)
-      const bought = {};
-      for (const o of orders) for (const it of o.items) bought[it.need] = (bought[it.need] || 0) + it.a * it.qty;
-      // Ukjent frakt regnes som et anslag når løsningene rangeres, så de ikke vinner bare fordi frakten mangler
-      const unknown = orders.filter((o) => o.shippingUnknown).length;
-      solutions.push({ total, rankTotal: total + unknown * UNKNOWN_SHIPPING, orders, bought, unknownShipping: orders.some((o) => o.shippingUnknown) });
-    }
+    const sol = evaluate(idx.map((k, i) => perNeed[i][k]));
+    if (sol) solutions.push(sol);
     let i = 0;
     while (i < idx.length) {
       idx[i]++;
@@ -309,6 +316,34 @@ export function optimizeCart(needs, products, settings, promosByShop, opts = {})
       i++;
     }
     if (i === idx.length) break;
+  }
+  // 2) Alt fra én butikk, for hver butikk som har alt. Én bestilling kan slå en billigere fordeling
+  //    fordi den bare har én frakt, også når butikken ikke er blant de billigste på hver enkelt vare.
+  for (const [shop] of new Map(allOpts[0].filter((o) => o.shops.length === 1).map((o) => [o.shops[0], o]))) {
+    const pick = allOpts.map((list) => list.find((o) => o.shops.length === 1 && o.shops[0] === shop));
+    if (pick.every(Boolean)) {
+      const sol = evaluate(pick);
+      if (sol) solutions.push(sol);
+    }
+  }
+  // 3) Forbedringssøk: flytt ett behov om gangen til en hvilken som helst butikk (også utenfor de
+  //    billigste per vare) så lenge totalen med frakt faller. Starter fra de beste løsningene så langt.
+  solutions.sort((a, b) => a.rankTotal - b.rankTotal);
+  for (const start of solutions.slice(0, opts.polish ?? 6)) {
+    let cur = start;
+    for (let round = 0; round < 6; round++) {
+      let better = null;
+      for (let i = 0; i < needs.length; i++) {
+        for (const o of allOpts[i]) {
+          if (o === cur.pick[i]) continue;
+          const sol = evaluate(cur.pick.map((p, j) => (j === i ? o : p)));
+          if (sol && sol.rankTotal < (better || cur).rankTotal - 0.5) better = sol;
+        }
+      }
+      if (!better) break;
+      cur = better;
+      solutions.push(cur);
+    }
   }
   solutions.sort((a, b) => a.rankTotal - b.rankTotal);
   const seen = new Set();

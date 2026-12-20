@@ -42,7 +42,7 @@ export function basketDays(history, today, maxDays = 365) {
 export function planOnDay(needs, products, history, day, settings, opts = {}) {
   const prods = productsOnDay(products, history, day);
   // Lettere søk bakover i tid (3 butikker per tilskudd, uten deling), så grafen regnes raskt i nettleseren
-  const plan = planPeriods(needs, prods, settings, {}, { perNeed: 3, split: false, ...opts });
+  const plan = planPeriods(needs, prods, settings, {}, { perNeed: 3, split: false, polish: 2, ...opts });
   return Object.fromEntries(plan.map((p) => [p.months, p.best ? p.perMonth : null]));
 }
 
