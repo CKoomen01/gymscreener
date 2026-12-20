@@ -421,3 +421,5 @@ mark { background: linear-gradient(transparent 12%, var(--hi) 12%, var(--hi) 88%
 .planner-img { width: 100%; aspect-ratio: 16 / 6; object-fit: cover; margin-bottom: 28px; display: block; }
 .cover .standfirst { max-width: 32ch; text-shadow: 0 1px 14px rgba(110, 10, 0, 0.7); }
 .cover-img { object-position: 70% center; }
+.shelf-grid .tile:last-child { grid-column: 1 / -1; min-height: 260px; }
+@media (max-width: 900px) { .shelf-grid .tile:last-child { grid-column: 1 / -1; } }
