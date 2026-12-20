@@ -49,6 +49,10 @@ test('smaksprøver rangeres ikke, og utsolgte dager telles ikke bakover i tid', 
   assert.equal(productsOnDay([prod(true)], h, 1).length, 1);
   assert.equal(productsOnDay([prod(true)], h, 3).length, 0);
   assert.equal(productsOnDay([prod(true)], h, 4).length, 1);
+  // Dager før lagerloggen startet får første kjente status (ingen falsk prisøkning når loggen begynner)
+  const h2 = { start: '2026-12-01', series: { 'a|x': { c: [[0, 100]], l: 9, s: [[6, 0], [8, 1]] } } };
+  assert.equal(productsOnDay([prod(true)], h2, 2).length, 0);
+  assert.equal(productsOnDay([prod(true)], h2, 8).length, 1);
 });
 
 test('alt fra én butikk vurderes, også når butikken ikke er billigst på noen vare', async () => {

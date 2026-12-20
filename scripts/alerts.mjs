@@ -8,7 +8,9 @@
 //   --test     lager et kunstig prisfall på en ekte vare for å teste hele kjeden (e-posten merkes [TEST])
 //   --dry-run  sender ingen e-post, skriver bare ut
 import { readFile, appendFile } from 'node:fs/promises';
-import { findDrops, groupByProduct, linkFor, unitText, DROP_THRESHOLD } from '../core/alerts.js';
+import { findDrops, groupByProduct, linkFor, unitText, DROP_THRESHOLD, basketDrops, BASKET_THRESHOLD } from '../core/alerts.js';
+import { planPeriods } from '../core/pricing.js';
+import { needsFor, DEFAULT_PICKS, PLAN_ITEMS } from '../src/components/planItems.js';
 import { SHOPS } from '../core/shops.js';
 import { stripHtml } from '../core/util.js';
 
@@ -218,8 +220,53 @@ ${items.map(itemHtml).join('\n')}
   return true;
 }
 
+// ---------- Kurvvarsel ----------
+// Standardkurven fra «Billigst per periode» (kan overstyres med BASKET_PICKS=kreatin,protein,...)
+async function basketAlert(prevProducts, products) {
+  const picks = process.env.BASKET_PICKS ? process.env.BASKET_PICKS.split(',').map((x) => x.trim()) : DEFAULT_PICKS;
+  const needs = needsFor(picks, null);
+  const names = PLAN_ITEMS.filter((i) => picks.includes(i.id)).map((i) => i.label.toLowerCase()).join(', ');
+  const hits = basketDrops(planPeriods, needs, prevProducts, products);
+  log(`### Kurvvarsel`);
+  log(hits.length ? hits.map((h) => `- ${h.months} mnd: ${kr(h.prev)} → ${kr(h.cur)} per måned (−${pct(h.drop)})`).join('\n') : `Ingen periode har falt ${pct(BASKET_THRESHOLD)} siden forrige skann.`);
+  if (!hits.length) return;
+  const { GMAIL_USER, GMAIL_APP_PASSWORD, ALERT_TO } = process.env;
+  const subject = `${TEST ? '[TEST] ' : ''}Gymscreener: kurven er ${pct(Math.max(...hits.map((h) => h.drop)))} billigere enn ved forrige skann`;
+  const orderLines = (h) => h.best.orders.map((o) => `${SHOPS[o.shop]?.name || o.shop} (${kr(o.total)}, frakt ${o.shipping ? kr(o.shipping) : 'gratis'}): ${o.items.map((it) => `${it.qty} × ${it.prod.n}`).join('; ')}`);
+  const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:600px;color:#1f2328">
+<p>${TEST ? '<b>Dette er en test.</b> ' : ''}Kurven din (${esc(names)}) har falt minst ${pct(BASKET_THRESHOLD)} i pris per måned siden forrige skann:</p>
+${hits.map((h) => `<div style="border:1px solid #d0d7de;border-radius:8px;padding:12px 14px;margin:0 0 12px">
+  <div style="font-size:16px;font-weight:600">${h.months} ${h.months === 1 ? 'måned' : 'måneder'}: ${kr(h.cur)} per måned <s style="color:#57606a">${kr(h.prev)}</s> <b style="color:#cf222e">−${pct(h.drop)}</b></div>
+  <div style="color:#57606a;margin:2px 0 6px">Totalt ${kr(h.total)} med frakt</div>
+  <ul style="margin:0;padding-left:18px;font-size:14px">${orderLines(h).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+</div>`).join('\n')}
+<p style="font-size:14px"><a href="${SITE}">Åpne «Billigst per periode»</a> for å se og justere kurven.</p>
+</div>`;
+  const text = hits.map((h) => `${h.months} mnd: ${kr(h.cur)}/mnd (før ${kr(h.prev)}, −${pct(h.drop)}), totalt ${kr(h.total)}\n  ${orderLines(h).join('\n  ')}`).join('\n\n') + `\n\n${SITE}`;
+  if (DRY || !GMAIL_USER || !GMAIL_APP_PASSWORD || !ALERT_TO) {
+    log(DRY ? '(dry-run: ingen kurv-e-post sendt)' : 'E-post er ikke satt opp.');
+    console.log(`\nEmne: ${subject}\n\n${text}`);
+    return;
+  }
+  const { default: nodemailer } = await import('nodemailer');
+  const tx = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: GMAIL_USER, pass: GMAIL_APP_PASSWORD } });
+  await tx.sendMail({ from: `Gymscreener <${GMAIL_USER}>`, to: ALERT_TO, subject, text, html });
+  log('Kurv-e-post sendt.');
+}
+
 // ---------- Hovedløp ----------
 async function main() {
+  await priceAlert();
+  const cur = await readJson(CUR_FILE);
+  const prev = (await readJson(PREV_FILE))?.products;
+  if (!cur?.products?.length) return;
+  if (TEST && args.has('--basket')) {
+    // Test: lat som alt kostet 30 % mer ved forrige skann
+    await basketAlert(cur.products.map((p) => ({ ...p, v: p.v.map((v) => ({ ...v, p: v.p * 1.3 })) })), cur.products);
+  } else if (prev) await basketAlert(prev, cur.products);
+}
+
+async function priceAlert() {
   const cur = await readJson(CUR_FILE);
   if (!cur?.products?.length) return log('Ingen nye produktdata, hopper over prisfall-sjekken.');
   const history = await readJson(HIST_FILE);

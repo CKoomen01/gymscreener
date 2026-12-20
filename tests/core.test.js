@@ -111,7 +111,7 @@ test('ordretotal med frakt og kode', () => {
   const small = orderTotal('proteinfabrikken', [{ price: 500, onSale: false, qty: 1, cat: 'protein', kg: 1 }], {}, promos);
   assert.equal(small.discount, null);
   assert.equal(small.shipping, 69);
-  assert.equal(orderTotal('tights', [{ price: 500, onSale: false, qty: 1, cat: 'protein', kg: 1 }], {}, null).shippingUnknown, true);
+  assert.equal(orderTotal('tights', [{ price: 500, onSale: false, qty: 1, cat: 'protein', kg: 1 }], {}, null).shipping, 79);
   const big = orderTotal('proteinfabrikken', [{ price: 500, onSale: false, qty: 2, cat: 'protein', kg: 1 }], {}, promos);
   assert.equal(big.discount.amount, 200);
   assert.equal(big.shipping, 0); // 800 etter rabatt = gratisgrensen
@@ -134,7 +134,7 @@ test('studentrabatt kommer i tillegg til kampanjepris', () => {
   assert.equal(t.perks[0].amount, 50);
   // Tights: gratisfraktgrensen gjelder beløpet etter rabatter, og 950 er under 999
   assert.equal(t.missingForFree, 49);
-  assert.equal(t.total, 950);
+  assert.equal(t.total, 950 + 79);
   const prod = { k: 'tights:1', s: 'tights', n: 'Whey 1 kg', c: 'protein', sc: 'whey', g: 1000, pp: 80, sd: 0, v: [{ id: '1', f: null, fg: [], p: 400, st: 1 }] };
   const rows = rankRows([prod], { cat: 'protein', unit: 'kg' }, { perks: { 'tights:student': true } }, {});
   assert.equal(rows[0].metric, 380);

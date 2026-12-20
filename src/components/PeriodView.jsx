@@ -45,9 +45,10 @@ export default function PeriodView({ products, settings, promos, history, goTo }
   const [picked, setPicked] = useStored('plan-picks', DEFAULT_PICKS);
   const [months, setMonths] = useState(3);
   const [doses, setDoses] = useStored('plan-doses', DEFAULT_DOSES);
+  const [maxShops, setMaxShops] = useStored('plan-shops', 3);
   const needs = useMemo(() => needsFor(picked, doses), [picked, doses]);
 
-  const plan = useMemo(() => (needs.length ? planPeriods(needs, products, settings, promos, { maxShops: 3 }) : null), [needs, products, settings, promos]);
+  const plan = useMemo(() => (needs.length ? planPeriods(needs, products, settings, promos, { maxShops }) : null), [needs, products, settings, promos, maxShops]);
   const chosen = plan?.find((p) => p.months === months);
   const maxMonth = plan ? Math.max(...plan.filter((p) => p.best).map((p) => p.perMonth)) : 0;
 
@@ -83,7 +84,7 @@ export default function PeriodView({ products, settings, promos, history, goTo }
     if (!history || !needs.length) return null;
     const pre = products.filter((p) => needs.some((n) => n.filter(p)));
     const days = basketDays(history, osloDate());
-    const rows = days.map((d) => planOnDay(needs, pre, history, d, settings, { maxShops: 3 }));
+    const rows = days.map((d) => planOnDay(needs, pre, history, d, settings, { maxShops }));
     const span = days[days.length - 1] - days[0] + 1;
     const byMonth = {};
     for (const m of [1, 3, 6, 12]) {
@@ -96,7 +97,7 @@ export default function PeriodView({ products, settings, promos, history, goTo }
       byMonth[m] = vals;
     }
     return { start: dateOf(history.start, days[0]).toISOString().slice(0, 10), firstDay: days[0], byMonth };
-  }, [history, needs, products, settings]);
+  }, [history, needs, products, settings, maxShops]);
 
   // Nøkkeltall per periode: nå, laveste (og når), mot start
   const kpis = useMemo(() => {
@@ -164,6 +165,15 @@ export default function PeriodView({ products, settings, promos, history, goTo }
                 ))}
               </div>
             )}
+            <p className="label">Maks antall butikker</p>
+            <div className="months shops-max">
+              {[1, 2, 3].map((n) => (
+                <button key={n} className={maxShops === n ? 'on' : ''} aria-pressed={maxShops === n} onClick={() => setMaxShops(n)}>
+                  <b>{n}</b>
+                  {n === 1 ? 'butikk' : 'butikker'}
+                </button>
+              ))}
+            </div>
             <p className="label">Periode</p>
             <div className="months">
               {[1, 3, 6, 12].map((m) => (

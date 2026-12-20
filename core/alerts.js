@@ -107,3 +107,24 @@ export function unitText(d) {
   if (p.cnt) return `${(d.price / p.cnt).toFixed(2).replace('.', ',')} kr/${p.cu || 'stk'}`;
   return null;
 }
+
+// Kurvvarsel: pris per måned for hver periode, nå mot forrige skann.
+// Gir et treff for hver periode der kurven er minst `threshold` billigere enn ved forrige måling.
+export const BASKET_THRESHOLD = 0.2;
+export function basketDrops(planPeriods, needs, prevProducts, products, { threshold = BASKET_THRESHOLD, maxShops = 3 } = {}) {
+  if (!prevProducts?.length || !needs.length) return [];
+  // Bare butikker som er med i begge skannene, så en butikk som falt ut forrige gang ikke gir et falskt fall
+  const inPrev = new Set(prevProducts.map((p) => p.s));
+  const inCur = new Set(products.map((p) => p.s));
+  const both = (list) => list.filter((p) => inPrev.has(p.s) && inCur.has(p.s));
+  const prev = planPeriods(needs, both(prevProducts), {}, {}, { maxShops });
+  const cur = planPeriods(needs, both(products), {}, {}, { maxShops });
+  const out = [];
+  for (const c of cur) {
+    const p = prev.find((x) => x.months === c.months);
+    if (!c.best || !p?.best) continue;
+    const drop = 1 - c.perMonth / p.perMonth;
+    if (drop >= threshold) out.push({ months: c.months, prev: p.perMonth, cur: c.perMonth, total: c.best.total, drop, best: c.best });
+  }
+  return out;
+}

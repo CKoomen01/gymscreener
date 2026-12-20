@@ -145,7 +145,7 @@ export const SHOPS = {
     url: 'https://www.tights.no',
     platform: 'woo',
     shipsFrom: 'Norge',
-    shipping: { free: 999, cheapest: null, home: null, cheapestLabel: 'PostNord/Instabox', homeLabel: 'Hjemlevering' },
+    shipping: { free: 999, cheapest: 79, home: null, cheapestLabel: 'PostNord/Instabox', homeLabel: 'Hjemlevering' },
     membership: {
       name: 'tights club',
       free: true,

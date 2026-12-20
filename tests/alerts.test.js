@@ -53,3 +53,13 @@ test('blander ikke produkter som deler varenummer', () => {
   const history = { start: '2026-11-20', series: { 'hcd:1|4-1': { c: [[0, 1800]], l: 8 } } };
   assert.equal(findDrops([], [a, b], history, { today: '2026-11-29' }).length, 0);
 });
+
+test('kurvvarsel: treff når en periode faller minst 20 % per måned', async () => {
+  const { basketDrops } = await import('../core/alerts.js');
+  const { planPeriods } = await import('../core/pricing.js');
+  const prod = (p) => ({ k: 'a', s: 'gymgrossisten', n: 'a', c: 'kreatin', sc: 'mono', g: 1000, ag: 1000, v: [{ id: 'x', p, st: true }] });
+  const needs = [{ id: 'k', label: 'k', unit: 'kgActive', perDay: 0.005, filter: () => true }];
+  assert.equal(basketDrops(planPeriods, needs, [prod(300)], [prod(290)]).length, 0);
+  const hits = basketDrops(planPeriods, needs, [prod(600)], [prod(300)]);
+  assert.ok(hits.length > 0 && hits.every((h) => h.drop >= 0.2));
+});

@@ -12,11 +12,12 @@ export function productsOnDay(products, history, day) {
     for (const v of prod.v) {
       const s = history.series[seriesKey(prod.liveOf || prod.k, v.id)];
       if (!s || !s.c.length || day < s.c[0][0] || day > s.l) continue;
-      // Lagerstatus logges fra 20.12.2026; før det (eller uten logg) regnes smaken som på lager
+      // Lagerstatus logges fra 20.12.2026. Dager før loggen startet får den første kjente statusen,
+      // så grafen ikke viser et falskt prishopp den dagen loggen begynte (utsolgte varer var med før).
       if (s.s?.length) {
-        let k = -1;
+        let k = 0;
         while (k + 1 < s.s.length && s.s[k + 1][0] <= day) k++;
-        if (k >= 0 && !s.s[k][1]) continue;
+        if (!s.s[k][1]) continue;
       }
       let j = 0;
       while (j + 1 < s.c.length && s.c[j + 1][0] <= day) j++;
