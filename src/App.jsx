@@ -10,8 +10,10 @@ import SameProductView from './components/SameProductView.jsx';
 import AnalysisView from './components/AnalysisView.jsx';
 import CartView from './components/CartView.jsx';
 import ShopsView from './components/ShopsView.jsx';
+import FrontPage from './components/FrontPage.jsx';
 
 const TABS = [
+  ['forside', 'Forside'],
   ['rangering', 'Billigst per kategori'],
   ['produkt', 'Samme produkt'],
   ['utvikling', 'Prisutvikling'],
@@ -24,7 +26,7 @@ export default function App() {
   const [history, setHistory] = useState(null);
   const [error, setError] = useState(null);
   const [settings, setSettings] = useSettings();
-  const [tab, setTab] = useStored('tab', 'rangering');
+  const [tab, setTab] = useStored('tab-v2', 'forside');
   const [showSetup, setShowSetup] = useState(false);
   const [live, setLive] = useState({}); // k -> { at, items }
   const [liveBusy, setLiveBusy] = useState(new Set());
@@ -93,26 +95,28 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="top">
-        <div className="brand">
-          <span className="logo" aria-hidden>
-            <svg viewBox="0 0 64 64" width="28" height="28"><rect width="64" height="64" rx="14" fill="currentColor" /><path d="M14 26h6v12h-6zM44 26h6v12h-6zM20 30h24v4H20z" fill="var(--bg)" /></svg>
+      <header className="masthead">
+        <div className="mast-top">
+          <span>{new Date().toLocaleDateString('nb-NO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+          <span className="mast-right">
+            <span className={`pill ${liveInfo.enabled ? (proxyOk ? 'ok' : 'wait') : 'off'}`}>
+              {!proxy ? 'Live: av' : proxyOk === null ? 'Live: kobler til…' : proxyOk ? 'Live-priser på' : 'Live: svarer ikke'}
+            </span>
+            <button className="link" onClick={() => setShowSetup(true)}>
+              Mine rabatter
+            </button>
           </span>
-          <div>
-            <h1>Gymscreener</h1>
-            <p className="sub">Billigste kosttilskudd per kg i norske nettbutikker</p>
-          </div>
         </div>
-        <div className="status">
+        <h1 className="mast-title" onClick={() => setTab('forside')}>
+          Gym<span>screener</span>
+        </h1>
+        <div className="mast-bottom">
+          <span>Prisene på kosttilskudd i 14 norske nettbutikker</span>
           {data && (
             <span title={new Date(data.generatedAt).toLocaleString('nb-NO')}>
-              Full skann {timeAgo(data.generatedAt)} · {data.products.length.toLocaleString('nb-NO')} varianter
+              {data.products.length.toLocaleString('nb-NO')} priser · sjekket {timeAgo(data.generatedAt)}
             </span>
           )}
-          <span className={`pill ${liveInfo.enabled ? (proxyOk ? 'ok' : 'wait') : 'off'}`}>
-            {!proxy ? 'Live: ikke satt opp' : proxyOk === null ? 'Live: kobler til…' : proxyOk ? 'Live: på' : 'Live: proxy svarer ikke'}
-          </span>
-          <button className="ghost" onClick={() => setShowSetup(true)}>Mine rabatter</button>
         </div>
       </header>
 
@@ -127,6 +131,7 @@ export default function App() {
       <main>
         {error && <div className="notice error">Klarte ikke å laste prisdata ({error}). Prøv å laste siden på nytt.</div>}
         {!data && !error && <div className="notice">Laster priser…</div>}
+        {data && tab === 'forside' && <FrontPage products={products} settings={settings} promos={promos} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
         {data && tab === 'rangering' && <RankingView products={products} settings={settings} promos={promos} live={liveInfo} history={history} />}
         {data && tab === 'produkt' && <SameProductView products={products} settings={settings} promos={promos} live={liveInfo} history={history} />}
         {data && tab === 'utvikling' && <AnalysisView products={data.products} history={history} />}
