@@ -22,10 +22,10 @@ export function productsOnDay(products, history, day) {
 }
 
 // Dagene som skal regnes ut (hver dag, eller annenhver når historikken er lang)
-export function basketDays(history, today, maxDays = 180) {
+export function basketDays(history, today, maxDays = 365) {
   const end = dayIndex(history.start, today);
   const start = Math.max(0, end - maxDays + 1);
-  const step = end - start > 90 ? 2 : 1;
+  const step = end - start > 180 ? 3 : end - start > 90 ? 2 : 1;
   const days = [];
   for (let d = end; d >= start; d -= step) days.unshift(d);
   return days;

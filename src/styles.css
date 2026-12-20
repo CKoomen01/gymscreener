@@ -446,3 +446,6 @@ mark { background: linear-gradient(transparent 12%, var(--hi) 12%, var(--hi) 88%
 }
 .kpi-val { white-space: nowrap; }
 @media (max-width: 520px) { .kpi-val { font-size: 30px; } .kpi { padding: 12px 10px 14px; } }
+.doses { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: -12px 0 24px; }
+.doses label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.doses input { width: 74px; min-height: 34px; padding: 4px 8px; border: 1.5px solid var(--ink); border-radius: 2px; font: 400 20px/1 var(--display); text-align: center; background: var(--surface); }

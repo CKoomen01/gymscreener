@@ -49,7 +49,7 @@ test('ingen merke før 14 dager, og ikke ved uendret pris', () => {
   assert.equal(priceStats(flat, seriesKey('apex:1', 'a'), 400, '2026-11-20').level, null);
 });
 
-test('vinduet er 180 dager og gamle punkter ryddes', () => {
+test('vinduet er 180 dager, og punkter eldre enn 12 måneder ryddes', () => {
   let h = addSnapshot(null, [prod(500)], '2026-01-01');
   h = addSnapshot(h, [prod(300)], '2026-11-01');
   const key = seriesKey('apex:1', 'a');
@@ -58,8 +58,8 @@ test('vinduet er 180 dager og gamle punkter ryddes', () => {
   prune(h, '2026-11-01');
   // 500 kr gjaldt helt frem til 1. nov., så punktet beholdes selv om det startet før vinduet
   assert.deepEqual(h.series[key].c.map((x) => x[1]), [500, 300]);
-  let old = addSnapshot(null, [prod(500)], '2026-01-01');
-  old = addSnapshot(old, [prod(450)], '2026-02-01');
+  let old = addSnapshot(null, [prod(500)], '2025-09-01');
+  old = addSnapshot(old, [prod(450)], '2025-10-01');
   old = addSnapshot(old, [prod(300)], '2026-11-01');
   prune(old, '2026-11-01');
   assert.deepEqual(old.series[key].c.map((x) => x[1]), [450, 300]); // 500 lå helt utenfor og ryddes

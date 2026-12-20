@@ -40,7 +40,8 @@ export function addSnapshot(history, products, date = osloDate()) {
 
 // Fjerner punkter eldre enn vinduet (beholder siste punkt før grensen, siden det gjelder inn i vinduet)
 // og serier som ikke er sett på lenge.
-export function prune(history, date = osloDate(), keepDays = WINDOW_DAYS + 20) {
+// Loggen beholdes i 12 måneder (kurvprisen per periode bruker hele året), selv om merkene bruker 6.
+export function prune(history, date = osloDate(), keepDays = 385) {
   const today = dayIndex(history.start, date);
   const cutoff = today - keepDays;
   for (const [k, s] of Object.entries(history.series)) {

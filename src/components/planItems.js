@@ -8,13 +8,16 @@ export const PLAN_ITEMS = [
   { id: 'magnesium', label: 'Magnesium', sub: '1 dagsdose', cat: 'vitaminer', subs: ['magnesium'], unit: 'doser', perDay: 1, show: '1' },
 ];
 export const DEFAULT_PICKS = ['kreatin', 'multi', 'omega3', 'd'];
+// Dagsdose i gram som kan endres (kreatin og protein)
+export const DEFAULT_DOSES = { kreatin: 5, protein: 30 };
+export const doseOf = (i, doses) => (i.id in DEFAULT_DOSES ? Number(doses?.[i.id]) || DEFAULT_DOSES[i.id] : null);
 
-export function needsFor(picked) {
+export function needsFor(picked, doses) {
   return PLAN_ITEMS.filter((i) => picked.includes(i.id)).map((i) => ({
     id: i.id,
     label: i.label,
     unit: i.unit,
-    perDay: i.perDay,
+    perDay: doseOf(i, doses) ? doseOf(i, doses) / 1000 : i.perDay,
     filter: (p) => p.c === i.cat && (!i.subs.length || i.subs.includes(p.sc)) && !p.sd && !(i.cat === 'vitaminer' && p.tg),
   }));
 }

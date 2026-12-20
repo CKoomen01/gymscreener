@@ -92,7 +92,7 @@ export default function LineChart({ series, startDate, height = 180, format, ref
     e.preventDefault();
   };
 
-  const rows = hover === null ? [] : series.map((s) => ({ s, v: s.values[hover] })).filter((r) => r.v !== null && r.v !== undefined).sort((a, b) => a.v - b.v);
+  const rows = hover === null ? [] : series.map((s) => ({ s, v: s.values[hover] })).filter((r) => r.v !== null && r.v !== undefined).sort((a, b) => b.v - a.v); // høyeste øverst, som i grafen
   const tipLeft = hover === null ? 0 : x(hover) > W / 2 ? x(hover) - 12 : x(hover) + 12;
 
   return (

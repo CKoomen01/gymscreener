@@ -4,7 +4,7 @@ import { planOnDay, basketDays, toIndex } from '../../core/basket.js';
 import { osloDate } from '../../core/history.js';
 import { kr, shopName, linkFor, sizeLabel } from '../format.js';
 import { useStored } from '../settings.js';
-import { PLAN_ITEMS, DEFAULT_PICKS, needsFor } from './planItems.js';
+import { PLAN_ITEMS, DEFAULT_PICKS, DEFAULT_DOSES, doseOf, needsFor } from './planItems.js';
 import LineChart from './LineChart.jsx';
 
 const BASE = import.meta.env.BASE_URL;
@@ -23,7 +23,8 @@ function Photo({ name, className }) {
 export default function PeriodView({ products, settings, promos, history, goTo }) {
   const [picked, setPicked] = useStored('plan-picks', DEFAULT_PICKS);
   const [months, setMonths] = useState(3);
-  const needs = useMemo(() => needsFor(picked), [picked]);
+  const [doses, setDoses] = useStored('plan-doses', DEFAULT_DOSES);
+  const needs = useMemo(() => needsFor(picked, doses), [picked, doses]);
 
   const plan = useMemo(() => (needs.length ? planPeriods(needs, products, settings, promos, { maxShops: 2 }) : null), [needs, products, settings, promos]);
   const chosen = plan?.find((p) => p.months === months);
@@ -42,7 +43,7 @@ export default function PeriodView({ products, settings, promos, history, goTo }
       const vals = new Array(span).fill(null);
       days.forEach((d, i) => {
         vals[d - days[0]] = rows[i][m];
-        if (i > 0 && d - days[i - 1] === 2) vals[d - days[0] - 1] = rows[i][m];
+        if (i > 0) for (let g = days[i - 1] + 1; g < d; g++) vals[g - days[0]] = rows[i][m];
       });
       byMonth[m] = vals;
     }
@@ -65,7 +66,7 @@ export default function PeriodView({ products, settings, promos, history, goTo }
   }, [past, history]);
 
   const toCart = () => {
-    const ns = PLAN_ITEMS.filter((i) => picked.includes(i.id)).map((i, n) => ({ id: Date.now() + n, cat: i.cat, subs: i.subs, groups: [], q: '', amount: 1, unit: i.unit, perDay: i.show, allowShort: false }));
+    const ns = PLAN_ITEMS.filter((i) => picked.includes(i.id)).map((i, n) => ({ id: Date.now() + n, cat: i.cat, subs: i.subs, groups: [], q: '', amount: 1, unit: i.unit, perDay: doseOf(i, doses) ? String(doseOf(i, doses)) : i.show, allowShort: false }));
     localStorage.setItem('gymscreener-cart-v1', JSON.stringify(ns));
     localStorage.setItem('gymscreener-cart-mode', JSON.stringify('period'));
     goTo('handlekurv');
@@ -92,10 +93,28 @@ export default function PeriodView({ products, settings, promos, history, goTo }
                   onClick={() => setPicked((p) => (p.includes(i.id) ? p.filter((x) => x !== i.id) : [...p, i.id]))}
                 >
                   <strong>{i.label}</strong>
-                  <small>{i.sub}</small>
+                  <small>{doseOf(i, doses) ? `${doseOf(i, doses)} g${i.id === 'protein' ? ' protein' : ''} om dagen` : i.sub}</small>
                 </button>
               ))}
             </div>
+            {PLAN_ITEMS.some((i) => i.id in DEFAULT_DOSES && picked.includes(i.id)) && (
+              <div className="doses">
+                {PLAN_ITEMS.filter((i) => i.id in DEFAULT_DOSES && picked.includes(i.id)).map((i) => (
+                  <label key={i.id}>
+                    <span>{i.label} per dag</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max={i.id === 'protein' ? 300 : 30}
+                      step="1"
+                      value={doses[i.id] ?? DEFAULT_DOSES[i.id]}
+                      onChange={(e) => setDoses((d) => ({ ...d, [i.id]: e.target.value }))}
+                    />
+                    <span>{i.id === 'protein' ? 'g protein' : 'g'}</span>
+                  </label>
+                ))}
+              </div>
+            )}
             <p className="label">Periode</p>
             <div className="months">
               {[1, 3, 6, 12].map((m) => (

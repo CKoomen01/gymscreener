@@ -4,7 +4,7 @@ import { planPeriods, UNIT_LABEL } from '../../core/pricing.js';
 import { rankRows } from '../../core/rank.js';
 import { kr, krSmart, shopName, linkFor } from '../format.js';
 import { useStored } from '../settings.js';
-import { PLAN_ITEMS, DEFAULT_PICKS, needsFor } from './planItems.js';
+import { PLAN_ITEMS, DEFAULT_PICKS, DEFAULT_DOSES, needsFor } from './planItems.js';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -26,6 +26,7 @@ const pct = (x) => `${Math.round(Math.abs(x) * 100)} %`;
 
 export default function FrontPage({ products, settings, promos, history, goTo }) {
   const [picked] = useStored('plan-picks', DEFAULT_PICKS);
+  const [doses] = useStored('plan-doses', DEFAULT_DOSES);
 
   // Billigste per kategori + kupp (mest under egen snittpris)
   const { shelf, deals } = useMemo(() => {
@@ -46,9 +47,9 @@ export default function FrontPage({ products, settings, promos, history, goTo })
   }, [products, settings, promos, history]);
 
   const plan = useMemo(() => {
-    const needs = needsFor(picked);
+    const needs = needsFor(picked, doses);
     return needs.length ? planPeriods(needs, products, settings, promos, { maxShops: 2 }) : null;
-  }, [products, settings, promos, picked]);
+  }, [products, settings, promos, picked, doses]);
   const teaser = useMemo(() => {
     const m1 = plan?.find((p) => p.months === 1);
     const m12 = plan?.find((p) => p.months === 12);
