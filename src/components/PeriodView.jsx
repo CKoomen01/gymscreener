@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { planPeriods } from '../../core/pricing.js';
-import { planOnDay, basketDays, toIndex } from '../../core/basket.js';
-import { osloDate } from '../../core/history.js';
+import { planOnDay, itemOnDay, basketDays, toIndex } from '../../core/basket.js';
+import { osloDate, statsFromPrices } from '../../core/history.js';
 import { kr, shopName, linkFor, sizeLabel } from '../format.js';
 import { useStored } from '../settings.js';
 import { PLAN_ITEMS, DEFAULT_PICKS, DEFAULT_DOSES, doseOf, needsFor } from './planItems.js';
@@ -20,6 +20,27 @@ function Photo({ name, className }) {
   return <img className={className} src={`${BASE}img/${name}`} alt="" loading="lazy" onError={() => setOk(false)} />;
 }
 
+// «Billig nå», «Dyr nå» eller «Normal» mot varens egen pris de siste dagene, pluss andel av kurven
+function ItemBadge({ b }) {
+  const st = b.st;
+  const pct = st ? Math.round(Math.abs(st.vsMean) * 100) : 0;
+  // Små utslag (under 5 %) regnes som normal pris
+  const level = st?.level && pct < 5 ? 'normal' : st?.level;
+  return (
+    <span className="item-badge">
+      {level ? (
+        <span className={`lvl ${level}`}>
+          {level === 'billig' ? 'Billig nå' : level === 'dyr' ? 'Dyr nå' : 'Normal pris'}
+          {pct >= 2 ? ` · ${st.vsMean < 0 ? '−' : '+'}${pct} %` : ''}
+        </span>
+      ) : (
+        <span className="lvl">For lite historikk</span>
+      )}
+      {b.share ? <span className={`share ${b.heaviest ? 'heavy' : ''}`}>{Math.round(b.share * 100)} % av kurven</span> : null}
+    </span>
+  );
+}
+
 export default function PeriodView({ products, settings, promos, history, goTo }) {
   const [picked, setPicked] = useStored('plan-picks', DEFAULT_PICKS);
   const [months, setMonths] = useState(3);
@@ -29,6 +50,33 @@ export default function PeriodView({ products, settings, promos, history, goTo }
   const plan = useMemo(() => (needs.length ? planPeriods(needs, products, settings, promos, { maxShops: 2 }) : null), [needs, products, settings, promos]);
   const chosen = plan?.find((p) => p.months === months);
   const maxMonth = plan ? Math.max(...plan.filter((p) => p.best).map((p) => p.perMonth)) : 0;
+
+  // Hvert tilskudd alene bakover i tid: varekost per måned for hver periode
+  const itemPast = useMemo(() => {
+    if (!history || !needs.length) return {};
+    const days = basketDays(history, osloDate());
+    const out = {};
+    for (const n of needs) {
+      const pre = products.filter((p) => n.filter(p));
+      out[n.id] = days.map((d) => itemOnDay(n, pre, history, d, settings));
+    }
+    return out;
+  }, [history, needs, products, settings]);
+  // Merke per vare for valgt periode: billig/normal/dyr mot egen snitt, og andel av kurven nå
+  const itemBadge = useMemo(() => {
+    const out = {};
+    const goods = {};
+    for (const o of chosen?.best?.orders || []) for (const it of o.items) goods[it.need] = (goods[it.need] || 0) + it.price * it.qty;
+    const sum = Object.values(goods).reduce((a, b) => a + b, 0);
+    for (const [id, rows] of Object.entries(itemPast)) {
+      const vals = rows.map((r) => r[months]).filter((v) => v !== null);
+      const st = vals.length ? statsFromPrices(vals, vals[vals.length - 1]) : null;
+      out[id] = { st, share: sum ? goods[id] / sum : null };
+    }
+    const top = Object.entries(out).filter(([, b]) => b.share).sort((a, b) => b[1].share - a[1].share)[0];
+    if (top && Object.keys(out).length > 1) out[top[0]].heaviest = true;
+    return out;
+  }, [itemPast, chosen, months]);
 
   // Hva kurven ville kostet hver dag bakover i tid (pris per måned for hver periode)
   const past = useMemo(() => {
@@ -94,6 +142,7 @@ export default function PeriodView({ products, settings, promos, history, goTo }
                 >
                   <strong>{i.label}</strong>
                   <small>{doseOf(i, doses) ? `${doseOf(i, doses)} g${i.id === 'protein' ? ' protein' : ''} om dagen` : i.sub}</small>
+                  {picked.includes(i.id) && itemBadge[i.id] && <ItemBadge b={itemBadge[i.id]} />}
                 </button>
               ))}
             </div>

@@ -43,3 +43,12 @@ export function toIndex(values) {
   const first = values.find((v) => v !== null && v > 0);
   return values.map((v) => (v === null || !first ? null : (v / first) * 100));
 }
+
+// Varekost per måned for ett tilskudd alene én dag (uten frakt, så frakttrinn ikke gir hopp)
+export function itemOnDay(need, products, history, day, settings) {
+  const prods = productsOnDay(products, history, day);
+  const plan = planPeriods([need], prods, settings, {}, { maxShops: 1 });
+  return Object.fromEntries(
+    plan.map((p) => [p.months, p.best ? p.best.orders.reduce((s, o) => s + o.items.reduce((t, it) => t + it.price * it.qty, 0), 0) / (p.days / 30.44) : null])
+  );
+}
