@@ -221,28 +221,46 @@ ${items.map(itemHtml).join('\n')}
 }
 
 // ---------- Kurvvarsel ----------
-// Standardkurven fra «Billigst per periode» (kan overstyres med BASKET_PICKS=kreatin,protein,...)
+// Standardkurven fra «Billigst per periode» (kan overstyres med BASKET_PICKS=kreatin,protein,...).
+// Sjekker hver kombinasjon av varene (4 varer = 15 kombinasjoner) og hver periode (1, 3, 6, 12 mnd).
+const subsets = (arr) => {
+  const out = [];
+  for (let m = 1; m < 1 << arr.length; m++) out.push(arr.filter((_, i) => m & (1 << i)));
+  return out.sort((a, b) => b.length - a.length);
+};
 async function basketAlert(prevProducts, products) {
   const picks = process.env.BASKET_PICKS ? process.env.BASKET_PICKS.split(',').map((x) => x.trim()) : DEFAULT_PICKS;
-  const needs = needsFor(picks, null);
-  const names = PLAN_ITEMS.filter((i) => picks.includes(i.id)).map((i) => i.label.toLowerCase()).join(', ');
-  const hits = basketDrops(planPeriods, needs, prevProducts, products);
+  const label = (ids) => PLAN_ITEMS.filter((i) => ids.includes(i.id)).map((i) => i.label).join(' + ');
+  const t0 = Date.now();
+  const combos = [];
+  for (const ids of subsets(picks)) {
+    const hits = basketDrops(planPeriods, needsFor(ids, null), prevProducts, products);
+    if (hits.length) combos.push({ ids, name: label(ids), hits, top: Math.max(...hits.map((h) => h.drop)) });
+  }
+  combos.sort((a, b) => b.top - a.top || b.ids.length - a.ids.length);
   log(`### Kurvvarsel`);
-  log(hits.length ? hits.map((h) => `- ${h.months} mnd: ${kr(h.prev)} → ${kr(h.cur)} per måned (−${pct(h.drop)})`).join('\n') : `Ingen periode har falt ${pct(BASKET_THRESHOLD)} siden forrige skann.`);
-  if (!hits.length) return;
+  log(`Sjekket ${subsets(picks).length} kombinasjoner av ${label(picks).toLowerCase()} på ${((Date.now() - t0) / 1000).toFixed(1)} s.`);
+  log(combos.length
+    ? combos.map((c) => `- ${c.name}: ${c.hits.map((h) => `${h.months} mnd ${kr(h.prev)} → ${kr(h.cur)} (−${pct(h.drop)})`).join(', ')}`).join('\n')
+    : `Ingen kombinasjon har falt ${pct(BASKET_THRESHOLD)} siden forrige skann.`);
+  if (!combos.length) return;
   const { GMAIL_USER, GMAIL_APP_PASSWORD, ALERT_TO } = process.env;
-  const subject = `${TEST ? '[TEST] ' : ''}Gymscreener: kurven er ${pct(Math.max(...hits.map((h) => h.drop)))} billigere enn ved forrige skann`;
+  const n = combos.length;
+  const subject = `${TEST ? '[TEST] ' : ''}Gymscreener: ${n} ${n === 1 ? 'kombinasjon' : 'kombinasjoner'} ned opptil ${pct(combos[0].top)} siden forrige skann`;
   const orderLines = (h) => h.best.orders.map((o) => `${SHOPS[o.shop]?.name || o.shop} (${kr(o.total)}, frakt ${o.shipping ? kr(o.shipping) : 'gratis'}): ${o.items.map((it) => `${it.qty} × ${it.prod.n}`).join('; ')}`);
+  // Bestillingen vises for perioden med størst fall i hver kombinasjon
+  const bestHit = (c) => c.hits.reduce((a, b) => (b.drop > a.drop ? b : a));
   const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:600px;color:#1f2328">
-<p>${TEST ? '<b>Dette er en test.</b> ' : ''}Kurven din (${esc(names)}) har falt minst ${pct(BASKET_THRESHOLD)} i pris per måned siden forrige skann:</p>
-${hits.map((h) => `<div style="border:1px solid #d0d7de;border-radius:8px;padding:12px 14px;margin:0 0 12px">
-  <div style="font-size:16px;font-weight:600">${h.months} ${h.months === 1 ? 'måned' : 'måneder'}: ${kr(h.cur)} per måned <s style="color:#57606a">${kr(h.prev)}</s> <b style="color:#cf222e">−${pct(h.drop)}</b></div>
-  <div style="color:#57606a;margin:2px 0 6px">Totalt ${kr(h.total)} med frakt</div>
-  <ul style="margin:0;padding-left:18px;font-size:14px">${orderLines(h).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
-</div>`).join('\n')}
+<p>${TEST ? '<b>Dette er en test.</b> ' : ''}Disse kombinasjonene har falt minst ${pct(BASKET_THRESHOLD)} i pris per måned siden forrige skann:</p>
+${combos.map((c) => { const b = bestHit(c); return `<div style="border:1px solid #d0d7de;border-radius:8px;padding:12px 14px;margin:0 0 12px">
+  <div style="font-size:16px;font-weight:600;margin-bottom:4px">${esc(c.name)}</div>
+  ${c.hits.map((h) => `<div>${h.months} ${h.months === 1 ? 'måned' : 'måneder'}: ${kr(h.cur)} per måned <s style="color:#57606a">${kr(h.prev)}</s> <b style="color:#cf222e">−${pct(h.drop)}</b></div>`).join('')}
+  <div style="color:#57606a;margin:6px 0 4px">Kjøp for ${b.months} ${b.months === 1 ? 'måned' : 'måneder'}, totalt ${kr(b.total)} med frakt:</div>
+  <ul style="margin:0;padding-left:18px;font-size:14px">${orderLines(b).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+</div>`; }).join('\n')}
 <p style="font-size:14px"><a href="${SITE}">Åpne «Billigst per periode»</a> for å se og justere kurven.</p>
 </div>`;
-  const text = hits.map((h) => `${h.months} mnd: ${kr(h.cur)}/mnd (før ${kr(h.prev)}, −${pct(h.drop)}), totalt ${kr(h.total)}\n  ${orderLines(h).join('\n  ')}`).join('\n\n') + `\n\n${SITE}`;
+  const text = combos.map((c) => { const b = bestHit(c); return `${c.name}\n${c.hits.map((h) => `  ${h.months} mnd: ${kr(h.cur)}/mnd (før ${kr(h.prev)}, −${pct(h.drop)})`).join('\n')}\n  Kjøp for ${b.months} mnd, totalt ${kr(b.total)}:\n  ${orderLines(b).join('\n  ')}`; }).join('\n\n') + `\n\n${SITE}`;
   if (DRY || !GMAIL_USER || !GMAIL_APP_PASSWORD || !ALERT_TO) {
     log(DRY ? '(dry-run: ingen kurv-e-post sendt)' : 'E-post er ikke satt opp.');
     console.log(`\nEmne: ${subject}\n\n${text}`);
