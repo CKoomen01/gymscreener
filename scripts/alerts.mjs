@@ -221,15 +221,15 @@ ${items.map(itemHtml).join('\n')}
 }
 
 // ---------- Kurvvarsel ----------
-// Standardkurven fra «Billigst per periode» (kan overstyres med BASKET_PICKS=kreatin,protein,...).
-// Sjekker hver kombinasjon av varene (4 varer = 15 kombinasjoner) og hver periode (1, 3, 6, 12 mnd).
+// Standardkurven fra «Billigst per periode» pluss protein (kan overstyres med BASKET_PICKS=kreatin,protein,...).
+// Sjekker hver kombinasjon av varene (5 varer = 31 kombinasjoner) og hver periode (1, 3, 6, 12 mnd).
 const subsets = (arr) => {
   const out = [];
   for (let m = 1; m < 1 << arr.length; m++) out.push(arr.filter((_, i) => m & (1 << i)));
   return out.sort((a, b) => b.length - a.length);
 };
 async function basketAlert(prevProducts, products) {
-  const picks = process.env.BASKET_PICKS ? process.env.BASKET_PICKS.split(',').map((x) => x.trim()) : DEFAULT_PICKS;
+  const picks = process.env.BASKET_PICKS ? process.env.BASKET_PICKS.split(',').map((x) => x.trim()) : [...DEFAULT_PICKS, 'protein'];
   const label = (ids) => PLAN_ITEMS.filter((i) => ids.includes(i.id)).map((i) => i.label).join(' + ');
   const t0 = Date.now();
   const combos = [];
