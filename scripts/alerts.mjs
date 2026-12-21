@@ -274,7 +274,7 @@ ${combos.map((c) => { const b = bestHit(c); return `<div style="border:1px solid
 
 // ---------- Hovedløp ----------
 async function main() {
-  await priceAlert();
+  if (!args.has('--basket-only')) await priceAlert();
   const cur = await readJson(CUR_FILE);
   const prev = (await readJson(PREV_FILE))?.products;
   if (!cur?.products?.length) return;

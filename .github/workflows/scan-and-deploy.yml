@@ -14,6 +14,10 @@ on:
         description: 'Send en test-e-post for prisfall-varselet (kunstig prisfall på en ekte vare)'
         type: boolean
         default: false
+      test_basket:
+        description: 'Send en test-e-post for kurvvarselet (lat som alt var 30 % dyrere ved forrige skann)'
+        type: boolean
+        default: false
   push:
     branches: [main]
 
@@ -64,7 +68,7 @@ jobs:
           fi
       # Etter skannet, før historikken oppdateres: varsle på e-post om varer som har falt 40 % eller mer
       - name: Prisfall-varsel
-        if: steps.scan.outcome == 'success' || (github.event_name == 'workflow_dispatch' && inputs.test_alert)
+        if: steps.scan.outcome == 'success' || (github.event_name == 'workflow_dispatch' && (inputs.test_alert || inputs.test_basket))
         continue-on-error: true
         timeout-minutes: 10
         env:
@@ -72,7 +76,7 @@ jobs:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           ALERT_TO: ${{ secrets.ALERT_TO }}
-        run: node scripts/alerts.mjs ${{ (github.event_name == 'workflow_dispatch' && inputs.test_alert) && '--test' || '' }}
+        run: node scripts/alerts.mjs ${{ (github.event_name == 'workflow_dispatch' && inputs.test_basket) && '--test --basket --basket-only' || (github.event_name == 'workflow_dispatch' && inputs.test_alert) && '--test' || '' }}
       - name: Oppdater og lagre prishistorikk
         if: steps.scan.outcome == 'success'
         env:
