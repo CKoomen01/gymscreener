@@ -279,8 +279,8 @@ async function main() {
   const prev = (await readJson(PREV_FILE))?.products;
   if (!cur?.products?.length) return;
   if (TEST && args.has('--basket')) {
-    // Test: lat som alt kostet 30 % mer ved forrige skann
-    await basketAlert(cur.products.map((p) => ({ ...p, v: p.v.map((v) => ({ ...v, p: v.p * 1.3 })) })), cur.products);
+    // Test: lat som alt kostet dobbelt så mye ved forrige skann
+    await basketAlert(cur.products.map((p) => ({ ...p, v: p.v.map((v) => ({ ...v, p: v.p * 2 })) })), cur.products);
   } else if (prev) await basketAlert(prev, cur.products);
 }
 

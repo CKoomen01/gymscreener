@@ -110,7 +110,7 @@ export function unitText(d) {
 
 // Kurvvarsel: pris per måned for hver periode, nå mot forrige skann.
 // Gir et treff for hver periode der kurven er minst `threshold` billigere enn ved forrige måling.
-export const BASKET_THRESHOLD = 0.2;
+export const BASKET_THRESHOLD = 0.4;
 export function basketDrops(planPeriods, needs, prevProducts, products, { threshold = BASKET_THRESHOLD, maxShops = 3 } = {}) {
   if (!prevProducts?.length || !needs.length) return [];
   // Bare butikker som er med i begge skannene, så en butikk som falt ut forrige gang ikke gir et falskt fall

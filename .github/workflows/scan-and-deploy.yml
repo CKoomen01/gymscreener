@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       test_basket:
-        description: 'Send en test-e-post for kurvvarselet (lat som alt var 30 % dyrere ved forrige skann)'
+        description: 'Send en test-e-post for kurvvarselet (lat som alt kostet dobbelt så mye ved forrige skann)'
         type: boolean
         default: false
   push:
