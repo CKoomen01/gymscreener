@@ -79,7 +79,10 @@ export function parseProductPage(shop, url, html, category = '') {
   };
 }
 
+const BUDGET_MS = 11 * 60 * 1000;
+
 export async function scan(shop, ctx) {
+  const started = Date.now();
   const found = new Map(); // url → kategori
   for (const cat of CATS) {
     for (let page = 1; page < 60; page++) {
@@ -99,11 +102,23 @@ export async function scan(shop, ctx) {
     }
   }
   ctx.log(`${shop.id}: ${found.size} produktsider`);
-  const out = await mapLimit([...found], 4, async ([url, cat]) => {
+  // Siden svarer av og til tregt. Etter tidsbudsjettet beholdes forrige pris for resten,
+  // og rekkefølgen starter på et nytt sted hvert skann, så det ikke er de samme varene som venter.
+  const all = [...found];
+  const from = Math.floor(Date.now() / 3600000) * 97 % Math.max(1, all.length);
+  const order = [...all.slice(from), ...all.slice(0, from)];
+  const late = new Set();
+  const out = await mapLimit(order, 4, async ([url, cat]) => {
+    if (Date.now() - started > BUDGET_MS) {
+      late.add(url);
+      return null;
+    }
     const html = await ctx.text(url);
     return html ? parseProductPage(shop, url, html, cat) : null;
   });
-  return out.filter(Boolean);
+  const keep = (ctx.previous || []).filter((p) => late.has(p.u));
+  if (late.size) ctx.log(`${shop.id}: tiden var ute, ${late.size} sider tas i neste skann (${keep.length} varer beholdt)`);
+  return { raws: out.filter(Boolean), keep, crawl: null };
 }
 
 export async function refresh(shop, raw, ctx) {
