@@ -40,3 +40,7 @@ npm install
 npm run scan     # full skann (tar 10–20 min)
 npm run dev      # http://localhost:5173/gymscreener/
 ```
+
+## Tights.no
+
+Tights.no avviser skannet fra GitHub. Prisene leses derfor én gang om dagen av en agent i nettleseren på eierens PC, se [docs/tights-agent.md](docs/tights-agent.md).

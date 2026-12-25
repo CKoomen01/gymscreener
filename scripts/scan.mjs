@@ -6,6 +6,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { SHOP_IDS } from '../core/shops.js';
 import { normalize } from '../core/normalize.js';
 import { mapLimit, sleep } from '../core/util.js';
+import { applyPrices, isFresh } from '../core/agentPrices.js';
 import { unifyKeys } from '../core/match.js';
 import { shopWithId, scraperFor, scanPromos } from '../scrapers/index.js';
 
@@ -88,6 +89,19 @@ async function loadPrevious() {
   }
 }
 
+// Priser lest av agenten på brukerens PC, for butikker som avviser skannet herfra
+const AGENT_URL = { tights: 'https://raw.githubusercontent.com/CKoomen01/gymscreener/tights/tights.json' };
+async function agentPrices(id) {
+  if (!AGENT_URL[id]) return null;
+  try {
+    const res = await fetch(AGENT_URL[id], { signal: AbortSignal.timeout(20000) });
+    const data = res.ok ? await res.json() : null;
+    return isFresh(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 async function main() {
   const only = process.env.SHOPS ? process.env.SHOPS.split(',') : SHOP_IDS;
   const prev = await loadPrevious();
@@ -140,6 +154,13 @@ async function main() {
       reason = error ? 'feil i skannet' : st[403] && !st[200] ? 'butikken blokkerer skannet (HTTP 403)' : found === 0 ? 'fant ingen varer' : `fant bare ${found} varer`;
       items = prevItems;
     }
+    const agent = status === 'stale' ? await agentPrices(id) : null;
+    if (agent) {
+      items = applyPrices(shop, prevItems, agent, normalize);
+      status = 'ok';
+      reason = null;
+      error = null;
+    }
     products.push(...items);
     shops[id] = {
       status,
@@ -147,7 +168,8 @@ async function main() {
       error: error ? error.slice(0, 400) : null,
       reason,
       http: ctx.statuses,
-      scannedAt: status === 'ok' ? new Date().toISOString() : prev?.shops?.[id]?.scannedAt || null,
+      via: agent ? 'agent' : undefined,
+      scannedAt: agent ? agent.at : status === 'ok' ? new Date().toISOString() : prev?.shops?.[id]?.scannedAt || null,
       promos: promos || prev?.shops?.[id]?.promos || null,
       requests: ctx.requests,
       kept,
