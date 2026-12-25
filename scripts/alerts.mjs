@@ -20,6 +20,9 @@ const CUR_FILE = process.env.CUR_FILE || 'public/data/products.json';
 const HIST_FILE = process.env.HIST_FILE || 'public/data/history.json';
 const SITE = 'https://ckoomen01.github.io/gymscreener/';
 const MAX_VERIFY = Number(process.env.MAX_VERIFY || 20);
+// Etter så lang tid sendes resten uten AI-sjekk, så e-posten alltid går ut før Actions avbryter steget
+const VERIFY_BUDGET_MS = 5 * 60 * 1000;
+const GEMINI_TIMEOUT_MS = 40000;
 const FETCH_GAP_MS = 5000; // høflig mot butikkene (Mystore krever 5 s mellom forespørsler)
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Gymscreener/1.0 (prissammenligning)';
 const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta';
@@ -73,7 +76,7 @@ let models = null;
 async function geminiModels(key) {
   if (models) return models;
   try {
-    const res = await fetch(`${GEMINI_API}/models?pageSize=1000`, { headers: { 'x-goog-api-key': key } });
+    const res = await fetch(`${GEMINI_API}/models?pageSize=1000`, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(20000) });
     if (res.ok) {
       const names = new Set(((await res.json()).models || []).map((m) => m.name.replace(/^models\//, '')));
       const avail = PREFERRED_MODELS.filter((m) => names.has(m));
@@ -123,16 +126,18 @@ function settle(v, price) {
   return v;
 }
 
-async function verify(d, key) {
+async function verify(d, key, deadline) {
   const page = await pageText(linkFor(d));
   if (page.error) return { status: 'uklart', reason: `Fikk ikke hentet produktsiden (${page.error}).` };
   for (const model of (await geminiModels(key)).slice(0, 4)) {
     // Google er ofte overbelastet et øyeblikk (503/nettverksfeil): prøv samme modell inntil 3 ganger
     for (let attempt = 1; attempt <= 3; attempt++) {
+      if (Date.now() > deadline) return { status: 'uklart', reason: 'AI-sjekken svarte ikke i tide.' };
       let res;
       try {
         res = await fetch(`${GEMINI_API}/models/${model}:generateContent`, {
           method: 'POST',
+          signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
           headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: [{ role: 'user', parts: [{ text: prompt(d, page.text) }] }],
@@ -141,6 +146,7 @@ async function verify(d, key) {
         });
       } catch (e) {
         console.warn(`  ${model} (forsøk ${attempt}): ${e.message}`);
+        if (e.name === 'TimeoutError') break; // modellen henger: prøv neste
         await sleep(4000 * attempt);
         continue;
       }
@@ -313,12 +319,14 @@ async function priceAlert() {
 
   const key = process.env.GEMINI_API_KEY;
   if (!key) log('GEMINI_API_KEY mangler, så prisene sendes uten AI-sjekk.');
+  const deadline = Date.now() + VERIFY_BUDGET_MS;
   for (const [i, d] of drops.entries()) {
     if (!key) d.verdict = { status: 'uklart', reason: 'AI-sjekk er ikke satt opp.' };
     else if (i >= MAX_VERIFY) d.verdict = { status: 'uklart', reason: 'For mange treff i dette skannet, ikke sjekket.' };
+    else if (Date.now() > deadline) d.verdict = { status: 'uklart', reason: 'AI-sjekken svarte ikke i tide.' };
     else {
       if (i > 0) await sleep(FETCH_GAP_MS);
-      d.verdict = await verify(d, key);
+      d.verdict = await verify(d, key, deadline);
     }
     log(`- ${d.verdict.status.toUpperCase()}: ${d.prod.n} (${SHOPS[d.prod.s]?.name || d.prod.s}) ${kr(d.prevPrice)} → ${kr(d.price)} (−${pct(d.drop)}). ${d.verdict.reason}${d.verdict.model ? ` [${d.verdict.model}]` : ''}`);
   }

@@ -85,6 +85,13 @@ test('strekkode kobler produkter med ulike navn, men ikke ulike størrelser', ()
   assert.equal(matchKey('Star Nutrition', 'Kreatin Monohydrat 500 g', [], 500), matchKey('Star Nutrition', 'Star Nutrition Creatine Monohydrate – 500g', [], 500));
 });
 
+test('varer med bare allmenne ord i navnet blandes ikke', () => {
+  const k = (n) => matchKey('Applied Nutrition', n, [], 1000);
+  assert.notEqual(k('Cream of Rice 1kg'), k('Protein Cookie Dough Dessert 1kg'));
+  const s = (n) => matchKey('Self Omninutrition', n, [], 1000);
+  assert.notEqual(s('Soy Protein Isolate Vanilla, 1 kg'), s('Egg White Premium Chocolate, 1 kg'));
+});
+
 test('AI-svar godtas bare når sitatet står på siden og inneholder tallet', () => {
   const page = 'Næringsinnhold per 100 g: Energi 380 kcal | Protein | 74,5 g';
   assert.deepEqual(acceptAnswer('pp', { proteinPer100g: 74.5, quote: 'Protein | 74,5 g' }, page), { pp: 74.5 });

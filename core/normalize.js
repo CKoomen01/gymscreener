@@ -300,6 +300,7 @@ const SYNONYMS = [
 ];
 
 // Ukjent størrelse kobles ikke på navn (normalize gjør nøkkelen unik); da kan bare strekkoden koble varene
+const IDENT = /soya?|egg|cream of rice|rismel|malto?de|dextrin|dessert|milkshake|breakfast|electroly|elektroly|energy|energi|vegan|isolat|clear|whey|myse|kasein|casein|bar\b|gainer|carb|karbo|luktsalt|collagen|kollagen/g;
 export function matchKey(brand, name, flavorWords, grams, count) {
   let n = slug(name).replace(SIZE_WORDS, ' ');
   // Norsk og engelsk skrivemåte av samme stoff skal gi samme nøkkel
@@ -312,7 +313,10 @@ export function matchKey(brand, name, flavorWords, grams, count) {
   for (const bw of brandWords) if (bw.length > 2) n = n.replace(new RegExp(`\\b${bw}\\b`, 'g'), ' ');
   n = n.replace(/\b(nutrition|sports?nutrition|supplements)\b/g, ' ');
   const tokens = n.replace(NOISE, ' ').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((x) => x.length > 1);
-  const uniq = [...new Set(tokens)].sort();
+  let uniq = [...new Set(tokens)].sort();
+  // Bare allmenne ord i navnet («Cream of Rice», «Protein Cookie Dough»): bruk ordene som skiller varene,
+  // ellers ville alt fra samme merke i samme størrelse blitt regnet som samme produkt
+  if (!uniq.length) uniq = [...new Set((slug(name).match(IDENT) || []).map((x) => x.replace(/\s+/g, '')))].sort();
   return `${b}|${uniq.join(' ')}|${grams ? Math.round(grams / 50) * 50 || grams : count ? `${count}stk` : ''}`;
 }
 
@@ -457,7 +461,7 @@ export function normalize(raw) {
       pr: raw.promoText || null,
       ...(isBundle(raw.name) ? { bd: 1 } : {}),
       v,
-      mk: matchKey(raw.brand, raw.name, vars.map((x) => x.flavor).concat(nameFlavor), grams, grams ? null : cnt?.count) + (grams || cnt ? '' : `?${raw.shop}:${raw.id}`),
+      mk: `${cls.cat}:` + matchKey(raw.brand, raw.name, vars.map((x) => x.flavor).concat(nameFlavor), grams, grams ? null : cnt?.count) + (grams || cnt ? '' : `?${raw.shop}:${raw.id}`),
       r: raw.refresh,
     });
   }
