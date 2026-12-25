@@ -6,6 +6,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { SHOP_IDS } from '../core/shops.js';
 import { normalize } from '../core/normalize.js';
 import { mapLimit, sleep } from '../core/util.js';
+import { unifyKeys } from '../core/match.js';
 import { shopWithId, scraperFor, scanPromos } from '../scrapers/index.js';
 
 const OUT = new URL('../public/data/products.json', import.meta.url);
@@ -17,6 +18,7 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 function makeCtx(shopId, previous, crawl) {
   let requests = 0;
   let lastStatus = null;
+  const statuses = {}; // HTTP-status → antall, så en blokkering kan skilles fra en endret side
   const deadline = Date.now() + SHOP_TIMEOUT_MS;
   async function req(url, opts = {}) {
     for (let attempt = 0; attempt < (opts.attempts || 3); attempt++) {
@@ -32,6 +34,7 @@ function makeCtx(shopId, previous, crawl) {
           signal: AbortSignal.timeout(opts.timeoutMs || 45000),
         });
         lastStatus = res.status;
+        statuses[res.status] = (statuses[res.status] || 0) + 1;
         if (res.status === 429 || res.status >= 500) {
           await sleep(4000 * (attempt + 1));
           continue;
@@ -63,6 +66,7 @@ function makeCtx(shopId, previous, crawl) {
     get lastStatus() {
       return lastStatus;
     },
+    statuses,
     previous, // butikkens produkter fra forrige skann
     crawl, // skrapertilstand fra forrige skann (Mystore: hva som er hentet når)
   };
@@ -124,9 +128,16 @@ async function main() {
       promos = null;
     }
     let status = 'ok';
-    // Faller tilbake til forrige skann hvis noe gikk galt eller resultatet ser ufullstendig ut
-    if (error || items.length === 0 || (prevItems.length > 20 && items.length < prevItems.length * 0.4)) {
+    // Faller tilbake til forrige skann hvis noe gikk galt eller resultatet ser ufullstendig ut.
+    // Har butikken gitt for få varer i over 3 døgn, er utvalget trolig endret: da godtas det nye resultatet.
+    const prevAge = Date.now() - (Date.parse(prev?.shops?.[id]?.scannedAt) || 0);
+    const tooFew = prevItems.length > 20 && items.length < prevItems.length * 0.4 && prevAge < 3 * 86400000;
+    const found = items.length;
+    let reason = null;
+    if (error || items.length === 0 || tooFew) {
       status = prevItems.length ? 'stale' : 'error';
+      const st = ctx.statuses;
+      reason = error ? 'feil i skannet' : st[403] && !st[200] ? 'butikken blokkerer skannet (HTTP 403)' : found === 0 ? 'fant ingen varer' : `fant bare ${found} varer`;
       items = prevItems;
     }
     products.push(...items);
@@ -134,6 +145,8 @@ async function main() {
       status,
       count: items.length,
       error: error ? error.slice(0, 400) : null,
+      reason,
+      http: ctx.statuses,
       scannedAt: status === 'ok' ? new Date().toISOString() : prev?.shops?.[id]?.scannedAt || null,
       promos: promos || prev?.shops?.[id]?.promos || null,
       requests: ctx.requests,
@@ -153,6 +166,8 @@ async function main() {
     }
   }
 
+  console.log(`Koblet med strekkode: ${unifyKeys(products)} nøkler`);
+
   // Samme produkt har samme næringsinnhold i alle butikker: fyll inn manglende protein fra en annen butikk
   const nutrition = new Map();
   const baseKey = (p) => (p.mk ? p.mk.split('|').slice(0, 2).join('|') : null);
@@ -167,7 +182,7 @@ async function main() {
   for (const p of products) {
     const n = nutrition.get(baseKey(p));
     if (!n) continue;
-    if (!p.pp && n.pp.length && ['protein', 'gainer', 'barer', 'drikke'].includes(p.c)) {
+    if (!p.pp && n.pp.length && !p.bd && ['protein', 'gainer', 'barer', 'drikke'].includes(p.c)) {
       p.pp = median(n.pp);
       p.ppFrom = 'match';
       filled++;

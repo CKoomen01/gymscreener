@@ -12,6 +12,11 @@ import CartView from './components/CartView.jsx';
 import ShopsView from './components/ShopsView.jsx';
 import FrontPage from './components/FrontPage.jsx';
 import PeriodView from './components/PeriodView.jsx';
+import WatchView from './components/WatchView.jsx';
+import { WatchContext } from './watches.js';
+import { staleShops } from '../core/health.js';
+import { evaluate } from '../core/watch.js';
+import { SHOPS, SHOP_IDS } from '../core/shops.js';
 
 const TABS = [
   ['forside', 'Forside'],
@@ -20,7 +25,8 @@ const TABS = [
   ['produkt', 'Samme produkt'],
   ['utvikling', 'Prisutvikling'],
   ['handlekurv', 'Handlekurv'],
-  ['butikker', 'Butikker og innstillinger'],
+  ['varsler', 'Mine varsler'],
+  ['butikker', 'Butikker'],
 ];
 
 export default function App() {
@@ -33,6 +39,16 @@ export default function App() {
   const [live, setLive] = useState({}); // k -> { at, items }
   const [liveBusy, setLiveBusy] = useState(new Set());
   const [proxyOk, setProxyOk] = useState(null);
+  const [watchList, setWatchList] = useStored('watches-v1', []);
+  const watches = useMemo(
+    () => ({
+      list: watchList,
+      add: (w) => setWatchList((l) => [...l, w]),
+      remove: (id) => setWatchList((l) => l.filter((x) => x.id !== id)),
+      update: (id, patch) => setWatchList((l) => l.map((x) => (x.id === id ? { ...x, ...patch } : x))),
+    }),
+    [watchList]
+  );
   const proxy = (settings.proxy || PROXY_URL || '').trim();
 
   useEffect(() => {
@@ -55,13 +71,17 @@ export default function App() {
   const promos = useMemo(() => Object.fromEntries(Object.entries(data?.shops || {}).map(([id, s]) => [id, s.promos])), [data]);
 
   // Slår sammen full skann med live-oppdaterte produkter
+  const stale = useMemo(() => staleShops(data?.shops), [data]);
   const products = useMemo(() => {
     if (!data) return [];
     const replaced = new Set(Object.keys(live));
     const out = data.products.filter((p) => !replaced.has(p.k));
     for (const k of replaced) out.push(...live[k].items);
-    return out;
-  }, [data, live]);
+    // Priser eldre enn to døgn merkes, og holdes utenfor forside, plan og handlekurv
+    return stale.size ? out.map((p) => (stale.has(p.s) && !(p.live && !p.liveFailed) ? { ...p, old: 1 } : p)) : out;
+  }, [data, live, stale]);
+  const fresh = useMemo(() => products.filter((p) => !p.old), [products]);
+  const hits = useMemo(() => (watchList.length ? watchList.filter((w) => evaluate(w, fresh, history).hit).length : 0), [watchList, fresh, history]);
 
   const liveRef = useRef(live);
   liveRef.current = live;
@@ -69,6 +89,7 @@ export default function App() {
     async (prods, force = false) => {
       if (!proxy || proxyOk === false) return;
       const todo = prods.filter((p) => {
+        if (SHOPS[p.s]?.noLive) return false;
         const orig = p.liveOf || p.k;
         const l = liveRef.current[orig];
         return force || !l || Date.now() - l.at > LIVE_TTL_MS;
@@ -96,6 +117,7 @@ export default function App() {
   const liveInfo = { enabled: !!proxy && proxyOk !== false, busy: liveBusy, refresh: refreshMany, proxyOk };
 
   return (
+    <WatchContext.Provider value={watches}>
     <div className="app">
       <header className="masthead">
         <div className="mast-top">
@@ -113,7 +135,7 @@ export default function App() {
           Gym<span>screener</span>
         </h1>
         <div className="mast-bottom">
-          <span>Prisene på kosttilskudd i 14 norske nettbutikker</span>
+          <span>Prisene på kosttilskudd i {SHOP_IDS.length} nettbutikker</span>
           {data && (
             <span title={new Date(data.generatedAt).toLocaleString('nb-NO')}>
               {data.products.length.toLocaleString('nb-NO')} priser · sjekket {timeAgo(data.generatedAt)}
@@ -126,19 +148,26 @@ export default function App() {
         {TABS.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
             {label}
+            {id === 'varsler' && hits > 0 && <span className="tab-count">{hits}</span>}
           </button>
         ))}
       </nav>
 
       <main>
         {error && <div className="notice error">Klarte ikke å laste prisdata ({error}). Prøv å laste siden på nytt.</div>}
+        {stale.size > 0 && (
+          <div className="notice small">
+            {new Intl.ListFormat('nb').format([...stale].map((id) => SHOPS[id]?.name || id))} har ikke gitt ferske priser på over to døgn. Prisene derfra er merket, og regnes ikke med i topplister, plan og handlekurv.
+          </div>
+        )}
         {!data && !error && <div className="notice">Laster priser…</div>}
-        {data && tab === 'forside' && <FrontPage products={products} settings={settings} promos={promos} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
-        {data && tab === 'periode' && <PeriodView products={products} settings={settings} promos={promos} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
+        {data && tab === 'forside' && <FrontPage products={fresh} settings={settings} promos={promos} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
+        {data && tab === 'periode' && <PeriodView products={fresh} settings={settings} promos={promos} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
         {data && tab === 'rangering' && <RankingView products={products} settings={settings} promos={promos} live={liveInfo} history={history} />}
         {data && tab === 'produkt' && <SameProductView products={products} settings={settings} promos={promos} live={liveInfo} history={history} />}
         {data && tab === 'utvikling' && <AnalysisView products={data.products} history={history} />}
-        {data && tab === 'handlekurv' && <CartView products={products} settings={settings} promos={promos} live={liveInfo} />}
+        {data && tab === 'handlekurv' && <CartView products={fresh} settings={settings} promos={promos} live={liveInfo} />}
+        {data && tab === 'varsler' && <WatchView products={fresh} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
         {data && tab === 'butikker' && <ShopsView data={data} settings={settings} setSettings={setSettings} openSetup={() => setShowSetup(true)} />}
       </main>
 
@@ -158,5 +187,6 @@ export default function App() {
         />
       )}
     </div>
+    </WatchContext.Provider>
   );
 }

@@ -55,7 +55,8 @@ export function parseProductPage(shop, url, html) {
   } else {
     const offer = Array.isArray(ld?.offers) ? ld.offers[0] : ld?.offers;
     const inStock = offer?.availability ? /InStock/i.test(offer.availability) : !/Midlertidig utsolgt|Ikke på lager/i.test(html.slice(html.indexOf('add2cart'), html.indexOf('add2cart') + 20000));
-    variants.push({ id: ld?.sku || url, flavor: null, size: null, price, listPrice: orig && orig > price ? orig : null, inStock, url });
+    const ean = html.match(/data-ls-gtin="(\d{8,14})"/)?.[1] || null;
+    variants.push({ id: ld?.sku || url, ean, flavor: null, size: null, price, listPrice: orig && orig > price ? orig : null, inStock, url });
   }
   // Beskrivelse og næringsinnhold: tekst fra hovedinnholdet
   const start = html.indexOf('id="add2cart"');

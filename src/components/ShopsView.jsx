@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { SHOPS, SHOP_IDS } from '../../core/shops.js';
+import { UNKNOWN_SHIPPING } from '../../core/pricing.js';
 import { kr, timeAgo } from '../format.js';
 import { PROXY_URL } from '../config.js';
 
@@ -7,8 +8,8 @@ function shipText(s) {
   const sh = s.shipping;
   if (sh.tiers) return sh.tiers.map(([from, p]) => (from ? `${kr(p)} over ${kr(from)}` : `${kr(p)}`)).join(', ') + ' (ingen gratis frakt)';
   const free = sh.free ? `Gratis over ${kr(sh.free)}` : 'Ingen gratis frakt';
-  const under = sh.cheapest !== null && sh.cheapest !== undefined ? `, ellers ${kr(sh.cheapest)} (${sh.cheapestLabel})` : ', pris under grensen vises bare i kassen';
-  return free + under;
+  const under = sh.cheapest !== null && sh.cheapest !== undefined ? `, ellers ${kr(sh.cheapest)} (${sh.cheapestLabel})` : `, prisen vises bare i kassen (regnes som ${UNKNOWN_SHIPPING} kr)`;
+  return free + under + (s.importCost ? `. I tillegg kommer ${s.importCost.vatPct} % mva., toll på ca. ${kr(s.importCost.dutyPerKg)} per kg og fortollingsgebyr på ca. ${kr(s.importCost.fee)} per sending` : '');
 }
 
 export default function ShopsView({ data, settings, setSettings, openSetup }) {
@@ -62,6 +63,7 @@ export default function ShopsView({ data, settings, setSettings, openSetup }) {
                 </h3>
                 <span className={`pill ${st?.status === 'ok' ? 'ok' : st?.status === 'stale' ? 'wait' : 'off'}`}>{st ? `${st.count} varer · ${timeAgo(st.scannedAt)}` : 'ikke skannet'}</span>
               </header>
+              {st?.status !== 'ok' && st?.reason && <p className="warn-text small">Siste skann: {st.reason}. Viser eldre priser.</p>}
               <dl>
                 <dt>Frakt</dt>
                 <dd>
@@ -115,7 +117,7 @@ export default function ShopsView({ data, settings, setSettings, openSetup }) {
                     />
                     <span>kr</span>
                   </div>
-                  <p className="muted small">Butikken viser ikke fraktprisen før i kassen. Fyller du inn prisen, regnes den med i mengdemodus og handlekurven.</p>
+                  <p className="muted small">Butikken viser ikke fraktprisen før i kassen. Fyller du inn prisen, brukes den i stedet for anslaget på {UNKNOWN_SHIPPING} kr.</p>
                 </div>
               )}
               <a className="small" href={s.termsUrl} target="_blank" rel="noopener noreferrer">

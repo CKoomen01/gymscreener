@@ -7,8 +7,9 @@ import * as mystore from './mystore.js';
 import * as sunkost from './sunkost.js';
 import * as xxl from './xxl.js';
 import * as life from './life.js';
+import * as myprotein from './myprotein.js';
 
-export const PLATFORMS = { woo, shopify, sfcc, shopware, mystore, sunkost, xxl, life };
+export const PLATFORMS = { woo, shopify, sfcc, shopware, mystore, sunkost, xxl, life, myprotein };
 
 export function shopWithId(id) {
   return { id, ...SHOPS[id] };

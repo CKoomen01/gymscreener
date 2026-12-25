@@ -28,14 +28,14 @@ function ctxFor(proxy) {
 export async function refreshProduct(prod, proxy) {
   const shop = { id: prod.s, ...SHOPS[prod.s] };
   const mod = PLATFORMS[shop.platform];
-  if (!mod?.refresh || !prod.r) return null;
+  if (shop.noLive || !mod?.refresh || !prod.r) return null;
   // Skraperen trenger litt av rådata for å finne produktet igjen
   const raw = { id: prod.k.split(':')[1], name: prod.n, brand: prod.b, url: prod.u, shopCategory: '', refresh: prod.r, variants: prod.v.map((v) => ({ inStock: !!v.st })) };
   const fresh = await mod.refresh(shop, raw, ctxFor(proxy));
   if (!fresh) return null;
   const list = normalize(fresh);
   // Behold kategori/næring fra full skann hvis live-data mangler det (f.eks. uten næringstabell)
-  return list.map((p) => ({ ...p, c: p.c || prod.c, sc: p.sc || prod.sc, pp: p.pp ?? prod.pp, pu: p.pu ?? prod.pu, ag: p.ag ?? prod.ag, dd: p.dd ?? prod.dd, upd: p.upd ?? prod.upd, ad: p.ad ?? prod.ad, tg: p.tg ?? prod.tg, live: Date.now() }));
+  return list.map((p) => ({ ...p, c: p.c || prod.c, sc: p.sc || prod.sc, pp: p.pp ?? prod.pp, pu: p.pu ?? prod.pu, ag: p.ag ?? prod.ag, dd: p.dd ?? prod.dd, upd: p.upd ?? prod.upd, ad: p.ad ?? prod.ad, tg: p.tg ?? prod.tg, ppFrom: p.pp ? undefined : prod.ppFrom, ddFrom: p.dd ? undefined : prod.ddFrom, mk: p.k === prod.k ? prod.mk : p.mk, live: Date.now() }));
 }
 
 export async function proxyHealthy(proxy) {

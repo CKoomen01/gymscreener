@@ -9,7 +9,7 @@ import { PLAN_ITEMS, DEFAULT_PICKS, DEFAULT_DOSES, needsFor } from './planItems.
 const BASE = import.meta.env.BASE_URL;
 
 // Enhet som forsiden rangerer hver kategori på
-const CAT_UNIT = { protein: 'kgProtein', kreatin: 'kgActive', pwo: 'kg', aminosyrer: 'kg', gainer: 'kg', barer: 'stk', drikke: 'stk', vitaminer: 'doser' };
+const CAT_UNIT = { protein: 'kgProtein', kreatin: 'kgActive', pwo: 'kg', aminosyrer: 'kg', gainer: 'kg', karbo: 'kg', barer: 'stk', drikke: 'stk', vitaminer: 'doser' };
 
 
 
@@ -20,6 +20,10 @@ function Photo({ name, className, alt = '' }) {
   if (!ok) return null;
   return <img className={className} src={`${BASE}img/${name}`} alt={alt} loading="lazy" onError={() => setOk(false)} />;
 }
+
+// Aminosyrer er mange ulike stoffer; forsiden sammenligner bare EAA og BCAA
+const CAT_SUBS = { aminosyrer: ['eaa', 'bcaa'] };
+const CAT_TITLE = { aminosyrer: 'EAA og BCAA' };
 
 const NOT_REAL = /sample|smaksprøve|prøvepose|\bmel\b|rismel|flour|havregryn/i;
 const pct = (x) => `${Math.round(Math.abs(x) * 100)} %`;
@@ -33,7 +37,7 @@ export default function FrontPage({ products, settings, promos, history, goTo })
     const shelf = [];
     const deals = [];
     for (const cat of Object.keys(CATEGORIES)) {
-      const rows = rankRows(products, { cat, subs: [], groups: [], shops: [], hideShort: true, unit: CAT_UNIT[cat], qty: 0, sort: 'price' }, settings, promos, history);
+      const rows = rankRows(products, { cat, subs: CAT_SUBS[cat] || [], groups: [], shops: [], hideShort: true, unit: CAT_UNIT[cat], qty: 0, sort: 'price' }, settings, promos, history);
       // Smaksprøver og feilkategoriserte varer (mel) hører ikke hjemme på forsiden
       const real = (r) => r.metric !== null && !NOT_REAL.test(r.prod.n) && (CAT_UNIT[cat].startsWith('kg') ? (r.prod.g || 0) >= 250 : true);
       const top = rows.find(real);
@@ -64,7 +68,7 @@ export default function FrontPage({ products, settings, promos, history, goTo })
     try {
       f = JSON.parse(localStorage.getItem('gymscreener-filters-v1')) || {};
     } catch {}
-    localStorage.setItem('gymscreener-filters-v1', JSON.stringify({ ...f, cat, subs: [], groups: [], flavor: '', unit: CAT_UNIT[cat] }));
+    localStorage.setItem('gymscreener-filters-v1', JSON.stringify({ ...f, cat, subs: CAT_SUBS[cat] || [], groups: [], flavor: '', unit: CAT_UNIT[cat] }));
     goTo('rangering');
   };
 
@@ -143,7 +147,7 @@ export default function FrontPage({ products, settings, promos, history, goTo })
               <Photo name={`cat-${cat}.jpg`} className="tile-img" />
               <span className="tile-body">
                 <span className="kicker">{count} varer</span>
-                <span className="tile-title">{CATEGORIES[cat].label}</span>
+                <span className="tile-title">{CAT_TITLE[cat] || CATEGORIES[cat].label}</span>
                 <span className="tile-price">
                   <mark>{krSmart(row.metric)}</mark> {UNIT_LABEL[CAT_UNIT[cat]].replace('kr', '')}
                 </span>

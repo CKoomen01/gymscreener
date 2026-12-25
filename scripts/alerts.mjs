@@ -13,6 +13,7 @@ import { planPeriods } from '../core/pricing.js';
 import { needsFor, DEFAULT_PICKS, PLAN_ITEMS } from '../src/components/planItems.js';
 import { SHOPS } from '../core/shops.js';
 import { stripHtml } from '../core/util.js';
+import { staleShops } from '../core/health.js';
 
 const PREV_FILE = process.env.PREV_FILE || '.alert/prev-products.json';
 const CUR_FILE = process.env.CUR_FILE || 'public/data/products.json';
@@ -281,7 +282,11 @@ async function main() {
   if (TEST && args.has('--basket')) {
     // Test: lat som alt kostet dobbelt så mye ved forrige skann
     await basketAlert(cur.products.map((p) => ({ ...p, v: p.v.map((v) => ({ ...v, p: v.p * 2 })) })), cur.products);
-  } else if (prev) await basketAlert(prev, cur.products);
+  } else if (prev) {
+    // Butikker med gamle priser holdes utenfor, som på siden
+    const old = staleShops(cur.shops);
+    await basketAlert(prev.filter((p) => !old.has(p.s)), cur.products.filter((p) => !old.has(p.s)));
+  }
 }
 
 async function priceAlert() {

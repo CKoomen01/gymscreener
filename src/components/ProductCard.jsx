@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { UNIT_LABEL } from '../../core/pricing.js';
-import { kr, krSmart, shopName, sizeLabel, linkFor, clock } from '../format.js';
-import { HistoryBadge, HistoryDetails } from './PriceHistory.jsx';
+import { kr, krSmart, shopName, sizeLabel, linkFor, clock, shipText, totalText } from '../format.js';
+import { HistoryBadge, HistoryDetails, SaleBadge } from './PriceHistory.jsx';
+import WatchButtons from './WatchButtons.jsx';
 
 export function Breakdown({ row, qtyMode }) {
   const { v, up, order, qty } = row;
@@ -31,7 +32,15 @@ export function Breakdown({ row, qtyMode }) {
         </React.Fragment>
       ))}
       <dt>Frakt</dt>
-      <dd>{order.shippingUnknown ? 'ukjent (vises i kassen)' : order.shipping === 0 ? 'gratis' : kr(order.shipping)}</dd>
+      <dd>{shipText(order)}</dd>
+      {order.importFee > 0 && (
+        <>
+          <dt title="Varen sendes fra utlandet. Mat og kosttilskudd fortolles.">Toll og mva. (anslag)</dt>
+          <dd>{kr(order.importTax)}</dd>
+          <dt title="Transportørens gebyr for fortolling, per sending">Fortollingsgebyr (anslag)</dt>
+          <dd>{kr(order.importFee)}</dd>
+        </>
+      )}
       {order.points > 0 && (
         <>
           <dt>Bonuspoeng</dt>
@@ -44,7 +53,7 @@ export function Breakdown({ row, qtyMode }) {
             <strong>Totalt</strong>
           </dt>
           <dd>
-            <strong>{order.shippingUnknown ? `${kr(order.total)} + frakt` : kr(order.total)}</strong>
+            <strong>{totalText(order)}</strong>
           </dd>
         </>
       )}
@@ -84,14 +93,14 @@ export default function ProductCard({ rank, row, unit, qtyMode, live }) {
           {prod.b && <span>{prod.b}</span>}
           {sizeLabel(prod) && <span>{sizeLabel(prod)}</span>}
           {prod.pp && (
-            <span title={prod.ppFrom ? 'Butikken oppgir ikke næringsinnhold. Tallet er hentet fra samme produkt i en annen butikk.' : undefined}>
+            <span title={prod.ppFrom === 'ai' ? 'Lest av AI fra produktsiden. Sjekk hos butikken hvis tallet er viktig for deg.' : prod.ppFrom ? 'Butikken oppgir ikke næringsinnhold. Tallet er hentet fra samme produkt i en annen butikk.' : undefined}>
               {prod.ppFrom ? '≈ ' : ''}
-              {String(prod.pp).replace('.', ',')} % protein
+              {String(prod.pp).replace('.', ',')} % protein{prod.ppFrom === 'ai' ? ' (AI-lest)' : ''}
             </span>
           )}
           {prod.pu && (prod.c === 'barer' || prod.c === 'drikke') && <span>{String(prod.pu).replace('.', ',')} g protein/stk</span>}
           {prod.ag && prod.c === 'kreatin' && prod.sc !== 'monohydrat' && <span>{String(prod.ag).replace('.', ',')} g kreatin</span>}
-          {prod.dd && <span>{prod.dd} dagsdoser</span>}
+          {prod.dd && <span>{prod.dd} dagsdoser{prod.ddFrom === 'ai' ? ' (AI-lest)' : ''}</span>}
           {prod.upd && <span>{prod.upd} {unitWord(prod, prod.upd)}/dag</span>}
           {prod.ad?.o3 && <span>{fmtNum(prod.ad.o3)} mg EPA+DHA/dag</span>}
           {prod.ad?.d && (
@@ -119,7 +128,11 @@ export default function ProductCard({ rank, row, unit, qtyMode, live }) {
           )}
         </div>
         <div className="badges">
+          {prod.old && <span className="badge warn">Gammel pris</span>}
+          {prod.bd && <span className="badge">Pakke med flere varer</span>}
+          {order.importFee > 0 && <span className="badge short">Fra utlandet: toll og mva. er med i enhetsprisen</span>}
           <HistoryBadge stats={row.stats} />
+          <SaleBadge stats={row.stats} v={v} />
           {up.kind === 'kampanje' && <span className="badge sale">Kampanje</span>}
           {up.kind === 'medlemspris' && <span className="badge member">Medlemspris</span>}
           {order.discount && <span className="badge code">{order.discount.label}</span>}
@@ -136,7 +149,7 @@ export default function ProductCard({ rank, row, unit, qtyMode, live }) {
         {open && (
           <>
             <Breakdown row={row} qtyMode={qtyMode} />
-            <HistoryDetails stats={row.stats} current={v.p} />
+            <HistoryDetails stats={row.stats} current={v.p} listPrice={v.lp} />
           </>
         )}
         <div className="ship muted small">
@@ -146,18 +159,19 @@ export default function ProductCard({ rank, row, unit, qtyMode, live }) {
             {open ? 'Skjul prisdetaljer' : 'Prisdetaljer'}
           </button>
         </div>
+        <WatchButtons prod={prod} price={v.p} />
       </div>
       <div className="price">
         <div className="metric">{metric !== null ? krSmart(metric) : '–'}</div>
         <div className="unit muted small">
-          {metric !== null ? UNIT_LABEL[unit] : `mangler data for ${UNIT_LABEL[unit]}`}
-          {metric !== null && qtyMode && order.shippingUnknown && <div className="warn-text">+ frakt (ukjent)</div>}
+          {metric !== null ? UNIT_LABEL[unit] : prod.bd ? 'kan ikke sammenlignes' : `mangler data for ${UNIT_LABEL[unit]}`}
+          {metric !== null && qtyMode && order.shippingEstimated && <div className="warn-text">frakt er anslått</div>}
         </div>
         <div className="pkg">
           {qtyMode ? (
             <>
               {qty} × {kr(up.price)}
-              <div className="muted small">{order.shippingUnknown ? `${kr(order.total)} + frakt` : `${kr(order.total)} totalt`}</div>
+              <div className="muted small">{totalText(order)} totalt</div>
             </>
           ) : (
             <>

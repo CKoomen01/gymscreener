@@ -29,6 +29,7 @@ export default function RankingView({ products, settings, promos, live, history 
   const histDays = useMemo(() => (history ? dayIndex(history.start, osloDate()) + 1 : 0), [history]);
   const flavors = useMemo(() => flavorIndex(products, f.cat), [products, f.cat]);
   const withMetric = rows.filter((r) => r.metric !== null);
+  const active = [f.groups.length || f.flavor, f.qty, f.shops.length, f.subs.length, f.q, f.onlyCheap, f.hideShort, f.showOut].filter(Boolean).length;
   const without = rows.length - withMetric.length;
 
   // Oppdater de øverste treffene live når filteret endres
@@ -47,7 +48,7 @@ export default function RankingView({ products, settings, promos, live, history 
       <aside className="filters" aria-label="Filtre">
         <div className="field">
           <label>Kategori</label>
-          <div className="chips">
+          <div className="chips cat-chips">
             {Object.entries(CATEGORIES).map(([id, c]) => (
               <button key={id} className={`chip ${f.cat === id ? 'on' : ''}`} onClick={() => set({ cat: id, subs: [], flavor: '', unit: defaultUnit(id) })}>
                 {c.label}
@@ -55,6 +56,10 @@ export default function RankingView({ products, settings, promos, live, history 
             ))}
           </div>
         </div>
+        <button className="ghost wide filter-toggle" onClick={() => setOpenFilters((o) => !o)} aria-expanded={openFilters}>
+          {openFilters ? 'Skjul filtre' : `Filtre og sortering${active ? ` (${active})` : ''}`}
+        </button>
+        <div className={`filter-body ${openFilters ? 'open' : ''}`}>
         <div className="field">
           <label>Sorter etter</label>
           <div className="seg">
@@ -84,10 +89,6 @@ export default function RankingView({ products, settings, promos, live, history 
               : 'Prishistorikk lastes …'}
           </p>
         </div>
-        <button className="ghost wide filter-toggle" onClick={() => setOpenFilters((o) => !o)} aria-expanded={openFilters}>
-          {openFilters ? 'Skjul filtre' : `Flere filtre (smak, mengde, butikker)${f.groups.length || f.flavor || f.qty || f.shops.length || f.subs.length ? ' · aktive' : ''}`}
-        </button>
-        <div className={`filter-body ${openFilters ? 'open' : ''}`}>
         <div className="field">
           <label>Type</label>
           <div className="chips">

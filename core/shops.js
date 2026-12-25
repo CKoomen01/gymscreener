@@ -1,4 +1,4 @@
-// Butikkvilkår hentet fra butikkenes egne sider (sist sjekket 2026-11-01).
+// Butikkvilkår hentet fra butikkenes egne sider (sist sjekket 2026-12-25).
 // Frakt: `free` = gratis frakt fra og med beløp (null = aldri gratis).
 // `cheapest` / `home` = pris under grensen for billigste leveringsmåte / hjemlevering.
 // `tiers` brukes der frakten har flere trinn uten gratisgrense.
@@ -252,11 +252,26 @@ export const SHOPS = {
     url: 'https://go-on-shop.no',
     platform: 'shopify',
     shipsFrom: 'Norge',
-    shipping: { free: 999, cheapest: null, home: null, cheapestLabel: 'Hentested', homeLabel: 'Hjemlevering' },
+    shipping: { free: null, cheapest: 99, home: 99, cheapestLabel: 'Fast frakt', homeLabel: 'Fast frakt' },
+    membership: null,
+    firstPurchase: { pct: 15, desc: '15 % ved påmelding til nyhetsbrevet. Butikken oppgir ikke vilkårene; her regnes den bare på varer til ordinær pris.', excludesSale: true, url: 'https://go-on-shop.no' },
+    combineCodes: false,
+    termsUrl: 'https://go-on-shop.no/policies/shipping-policy',
+  },
+  myprotein: {
+    name: 'Myprotein',
+    url: 'https://www.myprotein.no',
+    platform: 'myprotein',
+    shipsFrom: 'Utlandet (6–10 virkedager). Toll, mva. og fortollingsgebyr betaler du selv',
+    shipping: { free: null, cheapest: null, home: null, cheapestLabel: 'Standard', homeLabel: 'Standard' },
+    // Kosttilskudd er næringsmidler og er ikke med i VOEC-ordningen: 15 % mva. og toll kommer i tillegg.
+    // Tollsats per kg for «andre tilberedte næringsmidler». Gebyret er et anslag (Posten, manuell fortolling).
+    importCost: { vatPct: 15, dutyPerKg: 31.71, fee: 278 },
+    noLive: true, // Worker-proxyen kjenner ikke denne butikken
     membership: null,
     firstPurchase: null,
     combineCodes: false,
-    termsUrl: 'https://go-on-shop.no/policies/shipping-policy',
+    termsUrl: 'https://www.myprotein.no/c/customer-services/terms-and-conditions/',
   },
 };
 

@@ -3,7 +3,7 @@ import { CATEGORIES, SUBCATEGORIES, FLAVOR_GROUPS } from '../../core/normalize.j
 import { optimizeCart, defaultUnit, planPeriods, DAILY, UNKNOWN_SHIPPING } from '../../core/pricing.js';
 import { flavorOk, textOk } from '../../core/rank.js';
 import { useStored } from '../settings.js';
-import { kr, shopName, sizeLabel, linkFor } from '../format.js';
+import { kr, shopName, sizeLabel, linkFor, shipText, totalText } from '../format.js';
 
 const UNIT_OPTS = {
   protein: [['kgProtein', 'kg rent protein'], ['kg', 'kg pulver']],
@@ -11,6 +11,7 @@ const UNIT_OPTS = {
   pwo: [['kg', 'kg']],
   aminosyrer: [['kg', 'kg']],
   gainer: [['kg', 'kg']],
+  karbo: [['kg', 'kg']],
   barer: [['stk', 'stk']],
   drikke: [['stk', 'stk']],
   vitaminer: [['doser', 'dagsdoser'], ['stk', 'stk']],
@@ -189,7 +190,7 @@ export default function CartView({ products, settings, promos, live }) {
                   <td>
                     <strong>{r.months === 1 ? '1 måned' : `${r.months} måneder`}</strong>
                   </td>
-                  <td>{r.best ? `${kr(r.best.total)}${r.best.unknownShipping ? ' + frakt' : ''}` : '–'}</td>
+                  <td>{r.best ? `${r.best.estimatedShipping ? 'ca. ' : ''}${kr(r.best.total)}` : '–'}</td>
                   <td className={r.best && r.perMonth === bestMonth ? 'good' : undefined}>
                     {r.best ? kr(r.perMonth) : '–'}
                     {r.best && r.perMonth === bestMonth ? ' (lavest)' : ''}
@@ -204,7 +205,7 @@ export default function CartView({ products, settings, promos, live }) {
       )}
       {plan && (
         <p className="muted small">
-          Klikk en periode for å se bestillingen. «Per måned» deler totalen på perioden. «Rekker» er hvor lenge varen som går tom først, varer. Ukjent frakt regnes som ca. {UNKNOWN_SHIPPING} kr når periodene sammenlignes.
+          Klikk en periode for å se bestillingen. «Per måned» deler totalen på perioden. «Rekker» er hvor lenge varen som går tom først, varer. Viser butikken frakten først i kassen, regnes den som {UNKNOWN_SHIPPING} kr, og summen merkes «ca.».
         </p>
       )}
 
@@ -216,8 +217,8 @@ export default function CartView({ products, settings, promos, live }) {
               <h3>
                 {mode === 'period' ? `${plan[period].months} mnd · ` : ''}
                 {i === 0 ? 'Billigst: ' : `Alternativ ${i}: `}
+                {sol.estimatedShipping ? 'ca. ' : ''}
                 {kr(sol.total)}
-                {sol.unknownShipping ? ' + frakt' : ''}
               </h3>
               <span className="muted small">{sol.orders.map((o) => shopName(o.shop)).join(' + ')}</span>
               {mode === 'period' && (
@@ -267,7 +268,13 @@ export default function CartView({ products, settings, promos, live }) {
                     </React.Fragment>
                   ))}
                   <dt>Frakt</dt>
-                  <dd>{o.shippingUnknown ? 'ukjent' : o.shipping === 0 ? 'gratis' : kr(o.shipping)}</dd>
+                  <dd>{shipText(o)}</dd>
+                  {o.importFee > 0 && (
+                    <>
+                      <dt>Toll, mva. og gebyr (anslag)</dt>
+                      <dd>{kr(o.importTax + o.importFee)}</dd>
+                    </>
+                  )}
                   {o.points > 0 && (
                     <>
                       <dt>Bonuspoeng</dt>
@@ -278,7 +285,7 @@ export default function CartView({ products, settings, promos, live }) {
                     <strong>Sum</strong>
                   </dt>
                   <dd>
-                    <strong>{kr(o.total)}</strong>
+                    <strong>{totalText(o)}</strong>
                   </dd>
                 </dl>
                 {overlapNote(sol) && o === sol.orders[sol.orders.length - 1] && <p className="notice small">{overlapNote(sol)}</p>}

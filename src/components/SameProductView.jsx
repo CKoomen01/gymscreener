@@ -3,7 +3,7 @@ import { CATEGORIES } from '../../core/normalize.js';
 import { unitPrice, perUnit, defaultUnit, UNIT_LABEL, orderTotal } from '../../core/pricing.js';
 import { textOk } from '../../core/rank.js';
 import { useStored } from '../settings.js';
-import { kr, krSmart, shopName, sizeLabel, linkFor } from '../format.js';
+import { kr, krSmart, shopName, sizeLabel, linkFor, totalText } from '../format.js';
 import { priceStats, seriesKey } from '../../core/history.js';
 import { HistoryBadge } from './PriceHistory.jsx';
 
@@ -17,7 +17,7 @@ export default function SameProductView({ products, settings, promos, live, hist
   const groups = useMemo(() => {
     const m = new Map();
     for (const p of products) {
-      if (cat && p.c !== cat) continue;
+      if (p.bd || (cat && p.c !== cat)) continue;
       if (!textOk(p, q)) continue;
       if (!m.has(p.mk)) m.set(p.mk, []);
       m.get(p.mk).push(p);
@@ -38,7 +38,7 @@ export default function SameProductView({ products, settings, promos, live, hist
   return (
     <div className="same">
       <div className="toolbar">
-        <div className="chips">
+        <div className="chips cat-chips">
           {Object.entries(CATEGORIES).map(([id, c]) => (
             <button key={id} className={`chip ${cat === id ? 'on' : ''}`} onClick={() => setCat(id)}>
               {c.label}
@@ -48,7 +48,7 @@ export default function SameProductView({ products, settings, promos, live, hist
         <input className="search" placeholder="Søk etter produkt, f.eks. «whey-80» eller «creapure»" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <p className="muted small">
-        Viser produkter som selges i minst to butikker. Like produkter kobles på merke, navn og pakningsstørrelse. {groups.length} produkter funnet.
+        Viser produkter som selges i minst to butikker. Like produkter kobles på strekkode, eller på merke, navn og pakningsstørrelse. {groups.length} produkter funnet.
       </p>
       {groups.slice(0, shown).map((g) => {
         const key = g.items[0].mk;
@@ -71,7 +71,7 @@ export default function SameProductView({ products, settings, promos, live, hist
             const stats = history ? priceStats(history, seriesKey(p.liveOf || p.k, v.id), v.p) : null;
             return { p, v, up, order, inStock: !!v.st, stats };
           })
-          .sort((a, b) => b.inStock - a.inStock || a.order.total - (a.order.shipping || 0) - (b.order.total - (b.order.shipping || 0)));
+          .sort((a, b) => b.inStock - a.inStock || (a.p.old || 0) - (b.p.old || 0) || a.order.total - (a.order.shipping || 0) - (b.order.total - (b.order.shipping || 0)));
         return (
           <article key={key} className="group">
             <header>
@@ -102,8 +102,8 @@ export default function SameProductView({ products, settings, promos, live, hist
               </thead>
               <tbody>
                 {offers.map((o, i) => (
-                  <tr key={o.p.k} className={`${i === 0 && o.inStock ? 'best' : ''} ${o.inStock ? '' : 'out'}`}>
-                    <td>{shopName(o.p.s)}</td>
+                  <tr key={o.p.k} className={`${i === 0 && o.inStock && !o.p.old ? 'best' : ''} ${o.inStock ? '' : 'out'}`}>
+                    <td>{shopName(o.p.s)}{o.p.old ? <div className="warn-text small">gammel pris</div> : null}</td>
                     <td>
                       {o.v.f || '–'} {!o.inStock && <span className="stock outtxt">utsolgt</span>}
                     </td>
@@ -118,7 +118,7 @@ export default function SameProductView({ products, settings, promos, live, hist
                       {o.v.lp && <div className="strike small">{kr(o.v.lp)}</div>}
                     </td>
                     <td className="num">{krSmart(perUnit(o.up.price, o.p, g.unit))}</td>
-                    <td className="num">{o.order.shippingUnknown ? `${kr(o.order.total)} + frakt` : kr(o.order.total)}</td>
+                    <td className="num">{totalText(o.order)}</td>
                     <td>
                       <a className="buy small" href={linkFor(o.p, o.v)} target="_blank" rel="noopener noreferrer" aria-label={`Til ${shopName(o.p.s)}`}>
                         <span className="buy-text">Til butikk </span>↗

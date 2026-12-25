@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { planPeriods } from '../../core/pricing.js';
 import { planOnDay, itemOnDay, basketDays, toIndex } from '../../core/basket.js';
 import { osloDate, statsFromPrices } from '../../core/history.js';
-import { kr, shopName, linkFor, sizeLabel } from '../format.js';
+import { kr, shopName, linkFor, sizeLabel, shipText } from '../format.js';
 import { useStored } from '../settings.js';
 import { PLAN_ITEMS, PLAN_GROUPS, DEFAULT_PICKS, DEFAULT_DOSES, PROTEIN_FLAVORS, doseOf, needsFor } from './planItems.js';
 import LineChart from './LineChart.jsx';
@@ -247,8 +247,8 @@ export default function PeriodView({ products, settings, promos, history, goTo }
                   Kjøp for {months} {months === 1 ? 'måned' : 'måneder'}
                 </p>
                 <p className="receipt-total">
+                  {chosen.best.estimatedShipping && <small>ca. </small>}
                   {kr(chosen.best.total)}
-                  {chosen.best.unknownShipping && <small> + frakt</small>}
                 </p>
                 <p className="receipt-sub">
                   {kr(chosen.perMonth)} per måned · rekker {Math.round(chosen.lasts)} dager
@@ -270,7 +270,7 @@ export default function PeriodView({ products, settings, promos, history, goTo }
                         </li>
                       ))}
                     </ul>
-                    <p className="receipt-ship">Frakt: {o.shippingUnknown ? 'vises i kassen' : o.shipping === 0 ? 'gratis' : kr(o.shipping)}</p>
+                    <p className="receipt-ship">Frakt: {shipText(o)}{o.importFee > 0 ? `. Toll, mva. og gebyr: ca. ${kr(o.importTax + o.importFee)}` : ''}</p>
                   </div>
                 ))}
                 <button className="btn-ink" onClick={toCart}>

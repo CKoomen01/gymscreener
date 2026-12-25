@@ -47,7 +47,6 @@ export function rankRows(products, f, settings, promos, history) {
     const order = orderTotal(prod.s, [line], settings, promos?.[prod.s]);
     let metric = null;
     if (per) {
-      // Ukjent frakt: regn uten frakt, men kortet viser tydelig «+ frakt (ukjent)»
       if (f.qty > 0 && qty) metric = order.total / (qty * per);
       // Uten mengde: én pakke med rabattene du har krysset av for, uten frakt
       else metric = (order.total - (order.shipping || 0)) / per;
@@ -57,12 +56,14 @@ export function rankRows(products, f, settings, promos, history) {
     if (f.onlyCheap && stats?.level !== 'billig') continue;
     rows.push({ prod, v: best.v, up: best.up, matching: vs, metric, per, qty, order, stats });
   }
+  // Varer med gamle priser (butikken har ikke svart på over to døgn) står etter de ferske
+  const old = (r) => (r.prod.old ? 1 : 0);
   if (f.sort === 'hist') {
     // Mest under egen snittpris først; varer uten nok historikk sist
     const score = (r) => (r.stats && r.stats.days >= 2 ? r.stats.vsMean : Infinity);
-    rows.sort((a, b) => score(a) - score(b) || (a.metric ?? Infinity) - (b.metric ?? Infinity));
+    rows.sort((a, b) => old(a) - old(b) || score(a) - score(b) || (a.metric ?? Infinity) - (b.metric ?? Infinity));
   } else {
-    rows.sort((a, b) => (a.metric ?? Infinity) - (b.metric ?? Infinity) || a.up.price - b.up.price);
+    rows.sort((a, b) => old(a) - old(b) || (a.metric ?? Infinity) - (b.metric ?? Infinity) || a.up.price - b.up.price);
   }
   return rows;
 }

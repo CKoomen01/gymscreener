@@ -68,7 +68,7 @@ test('klassifisering', () => {
   assert.equal(classify({ name: 'Collagen Cherry, 60 stk', shopCategory: 'Proteiner/Karbohydrater' }).sub, 'kollagen');
   assert.equal(classify({ name: 'Bloom Clear Protein Collagen 250 g', shopCategory: 'PWO' }).cat, 'vitaminer');
   assert.equal(classify({ name: 'Better you magnesium sleep lotion 180 ml', shopCategory: '' }), null);
-  assert.equal(classify({ name: 'Cream Of Rice Rismel 1000 g', shopCategory: '' }).sub, 'karbo');
+  assert.equal(classify({ name: 'Cream Of Rice Rismel 1000 g', shopCategory: '' }).cat, 'karbo');
   assert.equal(classify({ name: 'NJIE ProPud Milkshake Vanilla 330ml', shopCategory: '' }).cat, 'drikke');
 });
 
@@ -190,7 +190,7 @@ test('handlekurv velger samlet billigste med frakt', () => {
 
 test('stykkpris på «N x»-side regnes per stk', () => {
   const out = normalize({ shop: 'bodylab', id: 'g', name: 'Energy Gel (12 x 40 g)', shopCategory: '', text: '', variants: [{ id: '1', flavor: 'Citrus', price: 26, inStock: true }] });
-  assert.equal(out[0].c, 'gainer');
+  assert.equal(out[0].c, 'karbo');
   assert.equal(out[0].g, 40);
   assert.equal(out[0].cnt, null);
   // Side med både eskepris og stykkpris: eskeprisen beholdes

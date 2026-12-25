@@ -8,6 +8,7 @@ export const CATEGORIES = {
   pwo: { label: 'Pre-workout', unit: 'kg' },
   aminosyrer: { label: 'Aminosyrer', unit: 'kg' },
   gainer: { label: 'Gainer', unit: 'kg' },
+  karbo: { label: 'Karbohydrater', unit: 'kg' },
   barer: { label: 'Proteinbarer', unit: 'stk' },
   drikke: { label: 'Proteindrikke', unit: 'stk' },
   vitaminer: { label: 'Vitaminer og helse', unit: 'dose' },
@@ -18,7 +19,8 @@ export const SUBCATEGORIES = {
   kreatin: { monohydrat: 'Monohydrat (pulver)', kapsler: 'Kapsler / tabletter', gummies: 'Gummies', annet: 'Andre former' },
   pwo: { koffein: 'Med koffein', koffeinfri: 'Koffeinfri', ukjent: 'Ikke oppgitt' },
   aminosyrer: { eaa: 'EAA', bcaa: 'BCAA', betaalanin: 'Beta-alanin', citrullin: 'Citrullin / arginin', glutamin: 'Glutamin', annet: 'Andre' },
-  gainer: { gainer: 'Gainer', karbo: 'Karbohydrater' },
+  gainer: { gainer: 'Gainer' },
+  karbo: { pulver: 'Pulver', gel: 'Gel og energi' },
   barer: { protein: 'Proteinbar' },
   drikke: { protein: 'Proteindrikk' },
   vitaminer: { multi: 'Multivitamin', d: 'D-vitamin', omega3: 'Omega-3', magnesium: 'Magnesium', sink: 'Sink / ZMA', c: 'C-vitamin', b: 'B-vitamin', elektrolytter: 'Elektrolytter', jern: 'Jern', kalsium: 'Kalsium', kollagen: 'Kollagen', annet: 'Annet' },
@@ -97,7 +99,7 @@ export function parseCount(text) {
   return null;
 }
 
-const EXCLUDE = /shaker|flaske|bottle|t-?skjorte|hoodie|\btights\b|shorts|singlet|\bbelte\b|straps|hansker|\bmatte\b|pannekake|pancake|pudding(?!.*protein ?pulver)|pean(ø|o)ttsm(ø|o)r|n(ø|o)ttesm(ø|o)r|\bspread\b|sirup|syrup|\bsaus\b|\bsauce\b|m(ü|u)sli|granola|\bchips\b|popcorn|nudler|\bpasta\b|\bgrøt\b|havregryn|frokostblanding|gavekort|kokebok|\bbok\b|sokker|\bkopp\b|\bboks\b|oppbevaring|pillbox|pilledosett|\bvekt\b(?!.*gainer)|rabattkort|bake ?mix|\bbaking\b|\bmel\b|peanut butter|\bkaffe\b(?!.*(protein|kreatin))|\bte\b|kombucha|smoothie|\bjuice\b|kokosvann|mineralvann|energidrikk(?!.*protein)|\bnocco\b|\bmonster\b|red bull|\bcelsius\b|powerade|sportsdrikk|smart ?shake|blender ?bottle|\bchalk\b|kokosmelk|coconut milk|havremelk|oat milk|lotion|\bserum\b|^scoop\b|måleskje|sjampo|shampoo|tannkrem|deodorant|\bsåpe\b|bodylotion|freeze-?dried|tørket frukt|oatmeal|porridge|\bgrøt\b|pastill/i;
+const EXCLUDE = /proteinpasta|proteinbr(ø|o)d|\bbr(ø|o)d\b|proteinella|protein ?gr(ø|o)t|shaker|flaske|bottle|t-?skjorte|hoodie|\btights\b|shorts|singlet|\bbelte\b|straps|hansker|\bmatte\b|pannekake|pancake|pudding(?!.*protein ?pulver)|pean(ø|o)ttsm(ø|o)r|n(ø|o)ttesm(ø|o)r|\bspread\b|sirup|syrup|\bsaus\b|\bsauce\b|m(ü|u)sli|granola|\bchips\b|popcorn|nudler|\bpasta\b|\bgrøt\b|havregryn|frokostblanding|gavekort|kokebok|\bbok\b|sokker|\bkopp\b|\bboks\b|oppbevaring|pillbox|pilledosett|\bvekt\b(?!.*gainer)|rabattkort|bake ?mix|\bbaking\b|\bmel\b|peanut butter|\bkaffe\b(?!.*(protein|kreatin))|\bte\b|kombucha|smoothie|\bjuice\b|kokosvann|mineralvann|energidrikk(?!.*protein)|\bnocco\b|\bmonster\b|red bull|\bcelsius\b|powerade|sportsdrikk|smart ?shake|blender ?bottle|\bchalk\b|kokosmelk|coconut milk|havremelk|oat milk|lotion|\bserum\b|^scoop\b|måleskje|sjampo|shampoo|tannkrem|deodorant|\bsåpe\b|bodylotion|freeze-?dried|tørket frukt|oatmeal|porridge|\bgrøt\b|pastill/i;
 
 // Barer må ha protein i navnet, kategorien eller være fra et kjent proteinbar-merke
 const PROTEIN_BAR_BRAND = /barebells|\bquest\b|grenade|warrior|propud|njie|fulfil|misfits|nupo|big 100|core bar|\bpf\b|wispy|oh yeah|\bone bar\b|carb killa|swebar|smartsupps|nutramino|star nutrition|bodylab|chiefs|built bar|vitaprana/;
@@ -113,6 +115,8 @@ export function classify(raw) {
   const cat = lower(raw.shopCategory);
   const all = `${name} ${cat}`;
   if (EXCLUDE.test(name)) return null;
+  // Rismel til baking er mat; «Cream of Rice» og treningsmerkenes rismel er kosttilskudd
+  if (/rismel/.test(name) && !/cream of rice/.test(name) && /doves|bauck|lindroos|goodlife|fullkorn|glutenfri/.test(`${name} ${lower(raw.brand)}`)) return null;
   const barWord = /\b(protein)?bar(er|s)?\b|proteinbar|protein bar|wafer|bites\b|crisp(?!y)|crunch|cookie\b(?!.*pulver)/.test(name) || (/barer|proteinbar/.test(cat) && !/pulver/.test(name));
   const isBar = barWord && (/protein|whey/.test(name) || /protein ?bar|proteinbarer/.test(cat) || PROTEIN_BAR_BRAND.test(`${name} ${lower(raw.brand)}`));
   if (barWord && !isBar && !/kreatin|creatine|vitamin/.test(name)) return null; // vanlige snacks/energibarer uten protein
@@ -126,8 +130,8 @@ export function classify(raw) {
   if (/barebells|swebar|fulfil|misfits|built bar/.test(name) && !vol && !/pulver|powder|spread/.test(name)) return { cat: 'barer', sub: 'protein' };
   if (/gainer|mass(?!asje)|weight ?gain|vekt(ø|o)kning/.test(all) && !/kreatin|creatine/.test(name)) return { cat: 'gainer', sub: 'gainer' };
   // «C4 Whey Protein» er proteinpulver fra et PWO-merke, ikke pre-workout
-  const pwoBrandOnly = /\bc4\b/.test(name) && /whey|protein ?pulver|protein powder|isolate/.test(name) && !/pre[\s-]?workout|\bpwo\b/.test(name);
-  if ((!pwoBrandOnly && /pre[\s-]?workout|\bpwo\b|\bpre\b|\bpump\b|\bc4\b|n\.?o\.?[\s-]?xplode|preworkout/.test(name)) || (/pwo|pre-?workout/.test(cat) && !/kreatin|creatine|bcaa|eaa|protein|whey|kollagen|collagen/.test(name))) {
+  const pwoBrandOnly = /\bc4\b/.test(name) && /whey|protein|isolate/.test(name) && !/pre[\s-]?workout|\bpwo\b/.test(name);
+  if ((!pwoBrandOnly && /pre[\s-]?workout|\bpwo\b|\bpre\b|\bpump\b|\bc4\b|n\.?o\.?[\s-]?xplode|preworkout/.test(name)) || (/pwo|pre-?workout/.test(cat) && !/kreatin|creatine|bcaa|eaa|protein|whey|kollagen|collagen|alanin|citrul|arginin|aakg|glutamin|taurin|tyrosin/.test(name))) {
     const sub = /koffeinfri|caffeine[\s-]?free|stim[\s-]?free|uten koffein|non[\s-]?stim|pump/.test(all) ? 'koffeinfri' : /koffein|caffeine|stim/.test(all) ? 'koffein' : 'ukjent';
     return { cat: 'pwo', sub };
   }
@@ -138,9 +142,12 @@ export function classify(raw) {
   if (/\beaa\b|essential amino|essensielle/.test(name)) return { cat: 'aminosyrer', sub: 'eaa' };
   if (/\bbcaa\b/.test(name)) return { cat: 'aminosyrer', sub: 'bcaa' };
   if (/beta[\s-]?alanin/.test(name)) return { cat: 'aminosyrer', sub: 'betaalanin' };
-  if (/citrullin|arginin|arginine/.test(name)) return { cat: 'aminosyrer', sub: 'citrullin' };
+  if (/citrul|arginin|\baakg\b/.test(name)) return { cat: 'aminosyrer', sub: 'citrullin' };
   if (/glutamin/.test(name)) return { cat: 'aminosyrer', sub: 'glutamin' };
-  if (/aminosyre|amino acid|taurin|carnitin|karnitin|hmb\b|tyrosin|lysin|glycin|glycine/.test(name) || (/aminosyre|amino acid/.test(cat) && !VITAMIN_WORD.test(name) && !/protein|whey/.test(name))) return { cat: 'aminosyrer', sub: 'annet' };
+  if ((/aminosyre|amino acid|taurin|carnitin|karnitin|hmb\b|tyrosin|lysin|glycin/.test(name) && !/magnesium|\bsink\b|zinc|\bjern\b|iron\b/.test(name)) || (/aminosyre|amino acid/.test(cat) && !VITAMIN_WORD.test(name) && !/protein|whey/.test(name))) return { cat: 'aminosyrer', sub: 'annet' };
+  // «Cream of Rice» o.l. ligger ofte under butikkens proteinkategori, men er karbohydrater
+  const carbName = (/karbohydrat|\bcarbs?\b|cream of rice|rismel\b|malto?de(x|ks)trin|dextrin|vitargo|dextrose|energi ?gel|energy ?gel|drink mix|\bcarbo/.test(name) && !/(zero|low|no|uten|sukkerfri) carb/.test(name) || (/druesukker/.test(name) && !/gjær/.test(name) && parseWeight(raw.name) >= 250)) && !/kollagen|collagen/.test(name);
+  if (carbName && !/protein|whey|casein|kasein/.test(name)) return { cat: 'karbo', sub: /gel\b|chew/.test(name) ? 'gel' : 'pulver' };
   const isProtein = /protein|whey|myse|kasein|casein|isolat|isolate|\biso\b|clear whey/.test(name) || /proteinpulver|whey|kasein|myseprotein|vegansk protein|erteprotein|soyaprotein/.test(cat);
   if (isProtein && !/kollagen|collagen/.test(name)) {
     const sub = /kasein|casein|micellar|night/.test(name) || /kasein/.test(cat)
@@ -154,8 +161,7 @@ export function classify(raw) {
             : 'blandet';
     return { cat: 'protein', sub };
   }
-  // Karbohydrater avgjøres av navnet (Sunkost har f.eks. kollagen i kategorien «Proteiner/Karbohydrater»)
-  if ((/karbohydrat|carbs?\b|cream of rice|rismel|maltodextrin|dextrin|vitargo|dextrose|energi ?gel|energy ?gel|\bgel\b|drink mix|carbo/.test(name) || (/druesukker/.test(name) && parseWeight(raw.name) >= 250)) && !/kollagen|collagen/.test(name)) return { cat: 'gainer', sub: 'karbo' };
+  if (carbName) return { cat: 'karbo', sub: 'pulver' };
   if (/druesukker/.test(name)) return null; // druesukker-godteri
   const v = (s, sub) => (s ? { cat: 'vitaminer', sub } : null);
   return (
@@ -280,8 +286,24 @@ export function normBrand(b, name) {
   return s.replace(/\b(nutrition|sports|sportsnutrition|supplements|as|ab|ltd|inc)\b/g, '').replace(/\s+/g, ' ').trim();
 }
 
-export function matchKey(brand, name, flavorWords, grams) {
+const SYNONYMS = [
+  [/(?:[ck]reatine?|kreatin)[\s-]*monohydrate?|kreatinpulver|creatine? powder/g, ' kreatin '],
+  [/\bcreatine?\b/g, 'kreatin'],
+  [/\bl-(?=[a-z])/g, ''],
+  [/\b(glutamin|taurin|citrullin|arginin|beta[\s-]?alanin|glycin|carnitin|tyrosin)e\b/g, '$1'],
+  [/\bbeta[\s-]?alanin\b/g, 'betaalanin'],
+  [/\bcasein\b/g, 'kasein'],
+  [/\bisolate\b/g, 'isolat'],
+  [/\bzinc\b|\bzink\b/g, 'sink'],
+  [/\bmultivitamins?\b/g, 'multivitamin'],
+  [/\b100\s?%/g, ' '],
+];
+
+// Ukjent størrelse kobles ikke på navn (normalize gjør nøkkelen unik); da kan bare strekkoden koble varene
+export function matchKey(brand, name, flavorWords, grams, count) {
   let n = slug(name).replace(SIZE_WORDS, ' ');
+  // Norsk og engelsk skrivemåte av samme stoff skal gi samme nøkkel
+  for (const [re, to] of SYNONYMS) n = n.replace(re, to);
   for (const w of flavorWords) if (w) n = n.replace(new RegExp(slug(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), ' ');
   for (const [, re] of FLAVOR_GROUPS) n = n.replace(new RegExp(re.source, 'gi'), ' ');
   const b = normBrand(brand, name);
@@ -291,7 +313,7 @@ export function matchKey(brand, name, flavorWords, grams) {
   n = n.replace(/\b(nutrition|sports?nutrition|supplements)\b/g, ' ');
   const tokens = n.replace(NOISE, ' ').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((x) => x.length > 1);
   const uniq = [...new Set(tokens)].sort();
-  return `${b}|${uniq.join(' ')}|${grams ? Math.round(grams / 50) * 50 : ''}`;
+  return `${b}|${uniq.join(' ')}|${grams ? Math.round(grams / 50) * 50 || grams : count ? `${count}stk` : ''}`;
 }
 
 // Prøver å finne smaken i produktnavnet når butikken har én side per smak.
@@ -319,7 +341,38 @@ export function flavorFromName(name) {
   return words.length ? clean(words.join(' ')) : null;
 }
 
-const FLAVORED = new Set(['protein', 'pwo', 'aminosyrer', 'gainer', 'barer', 'drikke', 'kreatin']);
+const FLAVORED = new Set(['protein', 'pwo', 'aminosyrer', 'gainer', 'karbo', 'barer', 'drikke', 'kreatin']);
+
+// Pakker med ulike produkter («Whey 80 + Pre Workout», «Kreatin + BCAA + Arginin»): kiloprisen blander varene
+// og kan ikke sammenlignes. Ferdigblandinger («EAA + Electrolytes 450 g») er ett produkt og regnes ikke som pakke.
+const KINDS = [
+  ['protein', /whey|myse|kasein|casein|protein(?!bar)/i],
+  ['barer', /proteinbar|\bbars?\b/i],
+  ['kreatin', /kreatin|creatin|creakong/i],
+  ['pwo', /\bpwo\b|pre[\s-]?workout/i],
+  ['gainer', /gainer|\bmass\b/i],
+  ['amino', /bcaa|\beaa\b|glutamin|arginin|citrul/i],
+];
+const QTY_RE = /\d+(?:[.,]\d+)?\s*(?:kg|g|gr|kapsler|caps|stk|tabs?|tabletter)\b/i;
+export function isBundle(name) {
+  const n = String(name || '');
+  if (/\bbundle\b|essentials pack/i.test(n)) return true;
+  const parts = n.split(/startpakke/i.test(n) ? /\s?[+&]\s/ : /\s\+\s?|\s?\+\s/).map((x) => x.trim()).filter(Boolean);
+  if (parts.length < 2 || /bonus/i.test(parts[parts.length - 1])) return false;
+  const kinds = parts.map((x) => KINDS.filter(([, re]) => re.test(x)).map(([k]) => k));
+  const all = new Set(kinds.flat());
+  if (/pakke|\bpack\b/i.test(n) && all.size >= 2) return true;
+  // To ulike hovedprodukter, eller egne mengder på minst to av delene
+  const main = new Set([...all].filter((k) => k !== 'amino'));
+  if (main.size >= 2 && kinds.filter((k) => k.length).length >= 2) return true;
+  if (all.has('pwo') && all.has('amino') && kinds.filter((k) => k.length).length >= 2) return true;
+  return parts.filter((x) => QTY_RE.test(x)).length >= 2 && all.size >= 1 && /\+/.test(n);
+}
+
+const cleanEan = (e) => {
+  const d = String(e || '').replace(/\D/g, '').replace(/^0+/, '');
+  return d.length >= 8 && d.length <= 14 ? d : null;
+};
 
 // raw -> liste med normaliserte produkter (ett per pakningsstørrelse)
 export function normalize(raw) {
@@ -377,6 +430,7 @@ export function normalize(raw) {
         st: x.inStock ? 1 : 0,
         u: x.url && x.url !== raw.url ? x.url : null,
         x: x.expiry || null,
+        ...(cleanEan(x.ean) ? { e: cleanEan(x.ean) } : {}),
       };
     });
     out.push({
@@ -401,8 +455,9 @@ export function normalize(raw) {
       tg: cls.cat === 'vitaminer' ? targetGroup(raw.name) : null,
       sd: raw.shortDate || v.some((x) => x.x) ? 1 : 0,
       pr: raw.promoText || null,
+      ...(isBundle(raw.name) ? { bd: 1 } : {}),
       v,
-      mk: matchKey(raw.brand, raw.name, vars.map((x) => x.flavor).concat(nameFlavor), grams || (cnt ? cnt.count : null)),
+      mk: matchKey(raw.brand, raw.name, vars.map((x) => x.flavor).concat(nameFlavor), grams, grams ? null : cnt?.count) + (grams || cnt ? '' : `?${raw.shop}:${raw.id}`),
       r: raw.refresh,
     });
   }

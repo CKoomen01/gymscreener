@@ -7,6 +7,10 @@ export const kr = (v) => (v === null || v === undefined || !Number.isFinite(v) ?
 export const kr2 = (v) => (v === null || v === undefined || !Number.isFinite(v) ? '–' : `${nf2.format(v)} kr`);
 export const krSmart = (v) => (v === null || v === undefined || !Number.isFinite(v) ? '–' : v < 100 ? kr2(v) : kr(v));
 
+// Frakt og sum: «ca.» når frakten er anslått
+export const shipText = (o) => (o.shippingEstimated ? `ca. ${kr(o.shipping - (o.importFee || 0))} (anslag)` : o.shipping === 0 ? 'gratis' : kr(o.shipping));
+export const totalText = (o) => `${o.shippingEstimated ? 'ca. ' : ''}${kr(o.total)}`;
+
 export const shopName = (id) => SHOPS[id]?.name || id;
 
 export function sizeLabel(p) {

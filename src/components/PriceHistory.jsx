@@ -1,5 +1,5 @@
 import React from 'react';
-import { MIN_DAYS_FOR_BADGE } from '../../core/history.js';
+import { MIN_DAYS_FOR_BADGE, saleCheck } from '../../core/history.js';
 import { kr } from '../format.js';
 
 const LEVEL = {
@@ -17,6 +17,23 @@ export function HistoryBadge({ stats }) {
       {l.label}
     </span>
   );
+}
+
+const share = (x) => `${Math.round(x * 100)} %`;
+// Butikkens førpris mot det varen faktisk har kostet i prisloggen
+export function SaleBadge({ stats, v }) {
+  const c = saleCheck(stats, v.p, v.lp);
+  // «Billig nå» og «koster det samme som vanlig» ville motsagt hverandre
+  if (!c || (c.kind === 'falsk' && stats.level === 'billig')) return null;
+  return (
+    <span className={`badge ${c.kind === 'ekte' ? 'code' : 'warn'}`} title={saleText(c, stats)}>
+      {c.kind === 'ekte' ? `Ekte tilbud: ${share(c.real)} under vanlig pris` : 'Koster det samme som vanlig'}
+    </span>
+  );
+}
+function saleText(c, stats) {
+  const usual = `Butikken oppgir ${share(c.claimed)} avslag. Vanlig pris de siste ${stats.days} dagene er ${kr(c.usual)}`;
+  return c.kind === 'ekte' ? `${usual}, så varen er ${share(c.real)} billigere enn vanlig.` : `${usual}, altså omtrent det samme som nå.${c.seen ? '' : ' Førprisen har ikke vært brukt i perioden.'}`;
 }
 
 function pct(x) {
@@ -48,7 +65,7 @@ function Chart({ stats, current }) {
 }
 
 // Statistikkblokk i prisdetaljene
-export function HistoryDetails({ stats, current }) {
+export function HistoryDetails({ stats, current, listPrice }) {
   if (!stats) return <p className="muted small hist">Ingen prishistorikk for denne varen ennå.</p>;
   return (
     <div className="hist">
@@ -70,6 +87,7 @@ export function HistoryDetails({ stats, current }) {
           {kr(current)} ({pct(stats.vsMean)})
         </dd>
       </dl>
+      {saleCheck(stats, current, listPrice) && <p className="small">{saleText(saleCheck(stats, current, listPrice), stats)}</p>}
       <Chart stats={stats} current={current} />
       <p className="muted small">
         {stats.level

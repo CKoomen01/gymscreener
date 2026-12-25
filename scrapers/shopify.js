@@ -31,6 +31,8 @@ function toRaw(shop, p) {
       price,
       listPrice: cmp && cmp > price ? cmp : null,
       inStock: !!v.available,
+      // Helsekost har strekkoden i adressen når produktet bare har én variant
+      ean: v.barcode || ((p.variants || []).length === 1 ? String(p.handle).match(/-(\d{13})$/)?.[1] : null) || null,
       url: `${handleUrl}?variant=${v.id}`,
       grams: v.grams || null,
     };

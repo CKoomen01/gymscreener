@@ -128,3 +128,18 @@ export function priceStats(history, key, current, date = osloDate()) {
 export function dateOf(history, day) {
   return new Date(Date.parse(`${history.start}T00:00:00Z`) + day * DAY).toISOString().slice(0, 10);
 }
+
+// Er tilbudet ekte? Sammenligner butikkens oppgitte førpris med prisen varen faktisk har hatt i loggen.
+//   'ekte'  = varen kostet vanligvis klart mer enn nå
+//   'falsk' = varen koster omtrent det den pleier, tross «førprisen»
+//   null    = for lite historikk til å si noe
+export function saleCheck(stats, price, listPrice) {
+  if (!stats?.points || !(listPrice > price) || stats.days < MIN_DAYS_FOR_BADGE) return null;
+  const sorted = stats.points.map((p) => p.price).sort((a, b) => a - b);
+  const usual = sorted[Math.floor(sorted.length / 2)];
+  const claimed = 1 - price / listPrice;
+  const real = 1 - price / usual;
+  const seen = stats.max >= listPrice * 0.97; // har førprisen vært brukt i perioden?
+  if (real >= 0.05) return { kind: 'ekte', usual, real, claimed, seen };
+  return { kind: 'falsk', usual, real: Math.max(0, real), claimed, seen };
+}

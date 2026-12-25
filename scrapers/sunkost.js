@@ -4,14 +4,20 @@ import { stripHtml, decodeEntities, mapLimit, findLdProduct, parsePrice } from '
 
 // Kategorier som er relevante. Urter, enzymer og probiotika er utelatt.
 const CATS = [
-  'kosttilskudd/vitaminer-mineraler',
+  'trening/proteinpulver',
+  'trening/kreatin',
+  'trening/energi-og-pwo',
+  'trening/aminosyrer-eaa-og-bcaa',
+  'trening/elektrolytter',
+  'trening/proteinbarer-og-proteindrikk',
+  'snacks/barer/proteinbarer',
+  'kosttilskudd/vitaminer',
+  'kosttilskudd/mineraler',
+  'kosttilskudd/omega-3-og-fettsyrer',
   'kosttilskudd/aminosyrer',
-  'kosttilskudd/fettsyrer',
-  'kosttilskudd/kombinasjonsprodukter',
-  'kosttilskudd/proteiner-karbohydrater',
+  'kosttilskudd/kollagen',
   'kosttilskudd/maltidserstatning',
-  'sunn-snacks/barer',
-  'drikke/proteindrikk',
+  'kosttilskudd/andre-kosttilskudd',
 ];
 
 const PRODUCT_LINK = /href="(https:\/\/sunkost\.no\/produkt\/[^"#?]+)"/g;
@@ -33,7 +39,9 @@ export function parseProductPage(shop, url, html, category = '') {
   const body = stripHtml(html.slice(at, at + 80000));
   const end = body.search(/Bli Sunkost-medlem/);
   const text = end > 0 ? body.slice(0, end) : body.slice(0, 8000);
-  const size = text.match(/Innhold:\s*(.{1,40}?)\s*Varenummer/i) || html.match(/Innhold:\s*([^<\n]{1,40})/i);
+  // Pakningsstørrelsen («120 kapsler») står på linjen rett før varenummeret
+  const before = stripHtml(html.slice(Math.max(0, at - 1500), at)).split('\n').map((x) => x.trim()).filter(Boolean).pop() || '';
+  const size = before.match(/^(\d[\d.,x× ]*\s*[a-zæøå.]{1,20})$/i) || text.match(/Innhold:\s*(.{1,40}?)\s*Varenummer/i) || html.match(/Innhold:\s*([^<\n]{1,40})/i);
   const ni = text.search(/N(æ|ae)ringsinnhold/i);
   let nutritionText = ni >= 0 ? text.slice(ni, ni + 3000) : '';
   // Tabellene mangler ofte «per 100 g». Er energien minst 280 kcal, er det per 100 g (en porsjon eller bar ligger lavere).
@@ -47,7 +55,7 @@ export function parseProductPage(shop, url, html, category = '') {
     shop: shop.id,
     id: String(ld.sku || url),
     url,
-    name: weightText && !/\d/.test(name) ? `${name}, ${weightText}` : name,
+    name: weightText && !/\d\s*(kg|g|gr|ml|l|dl|kapsler|tabletter|tyggetabletter|brusetabletter|gummies|stk|poser)\b/i.test(name) ? `${name}, ${weightText}` : name,
     brand: ld.brand?.name || null,
     shopCategory: category,
     image: Array.isArray(ld.image) ? ld.image[0] : ld.image || null,
@@ -61,6 +69,7 @@ export function parseProductPage(shop, url, html, category = '') {
         flavor: null,
         size: null,
         price,
+        ean: ld.gtin || ld.gtin13 || null,
         listPrice: listPrice && listPrice > price ? listPrice : null,
         inStock: offer?.availability ? /InStock|LimitedAvailability/i.test(offer.availability) : true,
         url,
@@ -75,7 +84,10 @@ export async function scan(shop, ctx) {
   for (const cat of CATS) {
     for (let page = 1; page < 60; page++) {
       const html = await ctx.text(`${shop.url}/kategori/${cat}/${page > 1 ? `page/${page}/` : ''}`);
-      if (!html) break;
+      if (!html) {
+        if (page === 1) ctx.log(`${shop.id}: kategorien ${cat} svarer ikke (HTTP ${ctx.lastStatus}), adressen kan være endret`);
+        break;
+      }
       let added = 0;
       for (const m of html.matchAll(PRODUCT_LINK)) {
         if (!found.has(m[1])) {

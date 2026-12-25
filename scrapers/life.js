@@ -42,10 +42,10 @@ export function parseProductPage(shop, url, html) {
       const v = deref(st, vr);
       const vs = deref(st, v?.stockStatus);
       const vp = v?.price?.incVat ?? price;
-      variants.push({ id: v?.articleNumber || String(v?.id), flavor: (v?.values || []).join(' '), size: null, price: vp, listPrice: v?.previousPrice?.incVat > vp ? v.previousPrice.incVat : null, memberPrice: v?.hasMemberPrice ? v.memberPrice?.incVat : null, inStock: vs ? !!vs.buyable : true, url });
+      variants.push({ id: v?.articleNumber || String(v?.id), ean: v?.barcode || null, flavor: (v?.values || []).join(' '), size: null, price: vp, listPrice: v?.previousPrice?.incVat > vp ? v.previousPrice.incVat : null, memberPrice: v?.hasMemberPrice ? v.memberPrice?.incVat : null, inStock: vs ? !!vs.buyable : true, url });
     }
   } else {
-    variants.push({ id: p.articleNumber || String(p.id), flavor: null, size: null, price, listPrice: prev > price ? prev : null, memberPrice: member && member < price ? member : null, inStock: stock ? !!stock.buyable : false, url });
+    variants.push({ id: p.articleNumber || String(p.id), ean: p.barcode || null, flavor: null, size: null, price, listPrice: prev > price ? prev : null, memberPrice: member && member < price ? member : null, inStock: stock ? !!stock.buyable : false, url });
   }
   const cats = (p.categories || []).map((c) => deref(st, c.primaryRoute)?.path || c.primaryRoute?.path || '').filter(Boolean);
   const brandPath = cats.find((c) => c.startsWith('/varemerker/'));

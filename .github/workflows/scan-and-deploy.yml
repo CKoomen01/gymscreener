@@ -18,6 +18,10 @@ on:
         description: 'Send en test-e-post for kurvvarselet (lat som alt kostet dobbelt så mye ved forrige skann)'
         type: boolean
         default: false
+      test_watch:
+        description: 'Send en test-e-post med status for «Mine varsler»'
+        type: boolean
+        default: false
   push:
     branches: [main]
 
@@ -59,13 +63,24 @@ jobs:
       - name: Hent prishistorikk
         id: hist
         run: |
+          mkdir -p .alert
           if git fetch --depth=1 origin data:data 2>/dev/null; then
             git show data:history.json > public/data/history.json
+            # Lager for AI-lest innhold og hva som alt er varslet (finnes ikke før første kjøring)
+            git show data:enrich.json > .alert/enrich.json 2>/dev/null || rm -f .alert/enrich.json
+            git show data:state.json > .alert/state.json 2>/dev/null || rm -f .alert/state.json
             echo "exists=1" >> "$GITHUB_OUTPUT"
           else
             echo "Ingen data-gren ennå"
             echo "exists=0" >> "$GITHUB_OUTPUT"
           fi
+      - name: Fyll inn manglende proteininnhold og dagsdose
+        if: steps.scan.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 7
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node scripts/enrich.mjs
       # Etter skannet, før historikken oppdateres: varsle på e-post om varer som har falt 40 % eller mer
       - name: Prisfall-varsel
         if: steps.scan.outcome == 'success' || (github.event_name == 'workflow_dispatch' && (inputs.test_alert || inputs.test_basket))
@@ -77,6 +92,16 @@ jobs:
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           ALERT_TO: ${{ secrets.ALERT_TO }}
         run: node scripts/alerts.mjs ${{ (github.event_name == 'workflow_dispatch' && inputs.test_basket) && '--test --basket --basket-only' || (github.event_name == 'workflow_dispatch' && inputs.test_alert) && '--test' || '' }}
+      - name: Egne varsler og butikksjekk
+        if: steps.scan.outcome == 'success' || (github.event_name == 'workflow_dispatch' && inputs.test_watch)
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_TO: ${{ secrets.ALERT_TO }}
+          WATCHLIST: ${{ secrets.WATCHLIST }}
+        run: node scripts/watch.mjs ${{ (github.event_name == 'workflow_dispatch' && inputs.test_watch) && '--test' || '' }}
       - name: Oppdater og lagre prishistorikk
         if: steps.scan.outcome == 'success'
         env:
@@ -93,7 +118,8 @@ jobs:
             git -C .hist rm -rf -q . || true
           fi
           cp public/data/history.json .hist/history.json
-          git -C .hist add history.json
+          for f in enrich state; do if [ -f .alert/$f.json ]; then cp .alert/$f.json .hist/$f.json; fi; done
+          git -C .hist add -A
           git -C .hist commit -q -m "Prishistorikk $(date -u +%FT%H:%MZ)" || echo "Ingen endring"
           git -C .hist push origin data
       - run: npm run build

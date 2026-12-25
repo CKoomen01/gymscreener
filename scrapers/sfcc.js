@@ -1,5 +1,6 @@
 // Salesforce Commerce Cloud (Gymgrossisten, Proteinfabrikken).
 import { stripHtml, decodeEntities, mapLimit, absUrl } from '../core/util.js';
+import { classify } from '../core/normalize.js';
 
 const CONF = {
   gymgrossisten: { site: 'Gymgrossisten', flag: 'gg', cgids: ['kosttillskott'] },
@@ -57,9 +58,13 @@ async function product(shop, conf, tile, ctx, perVariantPrice) {
   for (const v of values) {
     let price = base.price;
     let listPrice = base.listPrice;
+    let ean = values.length === 1 || v.pid === p.id ? p.EAN || null : null;
     if (perVariantPrice && v.pid && v.pid !== p.id && values.length > 1) {
       const vr = await ctx.json(variationUrl(shop, conf, v.pid));
-      if (vr?.product) ({ price, listPrice } = priceFrom(vr.product));
+      if (vr?.product) {
+        ({ price, listPrice } = priceFrom(vr.product));
+        ean = vr.product.EAN || null;
+      }
     }
     variants.push({
       id: String(v.pid || p.id),
@@ -67,6 +72,7 @@ async function product(shop, conf, tile, ctx, perVariantPrice) {
       size: sa?.displayValue || null,
       price,
       listPrice,
+      ean,
       inStock: v.inStock !== undefined ? !!v.inStock && v.selectable !== false : !!p.available,
       url: tile.url,
     });
@@ -94,14 +100,19 @@ export async function scan(shop, ctx) {
   const conf = CONF[shop.id];
   const tiles = new Map();
   for (const cgid of conf.cgids) {
-    for (let start = 0; start < 6000; start += 500) {
+    // Rutenettet gir ofte 498–499 av 500 varer per side, så «færre enn 500» betyr ikke at det er slutt.
+    // Stopper først når en side ikke gir nye varer.
+    for (let start = 0; start < 10000; start += 500) {
       const html = await ctx.text(grid(shop, conf, cgid, start, 500));
       const list = html ? parseTiles(html, shop.url) : [];
+      const before = tiles.size;
       for (const t of list) if (!tiles.has(t.pid)) tiles.set(t.pid, t);
-      if (list.length < 500) break;
+      if (tiles.size === before || list.length < 250) break;
     }
   }
-  const wanted = [...tiles.values()].filter((t) => !SKIP_CAT.test(t.category));
+  // Rutenettet blander klær og utstyr med kosttilskudd. Bare varer som navn og kategori tilsier er
+  // kosttilskudd, hentes, så butikken slipper tusenvis av unødvendige kall.
+  const wanted = [...tiles.values()].filter((t) => !SKIP_CAT.test(t.category) && classify({ name: t.name, brand: t.brand, shopCategory: t.category }));
   ctx.log(`${shop.id}: ${tiles.size} i rutenett, ${wanted.length} aktuelle`);
   const out = await mapLimit(wanted, 6, (t) => product(shop, conf, t, ctx, ctx.perVariantPrice !== false));
   return out.filter(Boolean);

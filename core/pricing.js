@@ -63,7 +63,17 @@ export function perkFactor(shopId, settings) {
   return (SHOPS[shopId]?.perks || []).filter((p) => p.stack && settings?.perks?.[`${shopId}:${p.id}`]).reduce((f, p) => f * (1 - p.pct / 100), 1);
 }
 
+// Anslått frakt når butikken bare viser prisen i kassen
+export const UNKNOWN_SHIPPING = 79;
+
+// Varepris med toll og mva. for butikker som sender fra utlandet (uten frakt og gebyr)
+export function landedPrice(price, prod) {
+  const imp = SHOPS[prod.s]?.importCost;
+  return imp ? (price + ((prod.g || 0) / 1000) * imp.dutyPerKg) * (1 + imp.vatPct / 100) : price;
+}
+
 // lines: [{price, onSale, qty, cat, kg}]
+
 export function orderTotal(shopId, lines, settings, promos) {
   const shop = SHOPS[shopId];
   const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
@@ -82,7 +92,7 @@ export function orderTotal(shopId, lines, settings, promos) {
   const override = settings?.shipOverride?.[shopId];
   // Fraktgrense fra butikkens banner (f.eks. kampanje med lavere grense) brukes når den er lavere
   const banner = promos?.freeShippingBanner;
-  const shipping = shippingCost(
+  const known = shippingCost(
     shop,
     afterDiscount,
     settings?.delivery || 'cheapest',
@@ -90,6 +100,12 @@ export function orderTotal(shopId, lines, settings, promos) {
     banner && shop.shipping.free && banner < shop.shipping.free ? { ...(override || {}), free: banner } : override
   );
   const freeAt = banner && shop.shipping.free ? Math.min(banner, shop.shipping.free) : shop.shipping.free;
+  // Ukjent frakt regnes med som et anslag, så butikken ikke ser billigere ut enn den er
+  const imp = shop.importCost;
+  const shipping = (known ?? UNKNOWN_SHIPPING) + (imp ? imp.fee : 0);
+  const freight = known ?? UNKNOWN_SHIPPING;
+  const duty = imp ? kg * imp.dutyPerKg : 0;
+  const importTax = imp ? duty + ((afterDiscount + freight + duty) * imp.vatPct) / 100 : 0;
   const pointsPct = settings?.points && settings?.members?.[shopId] ? shop.membership?.pointsPct || 0 : 0;
   const points = (afterDiscount * pointsPct) / 100;
   return {
@@ -99,16 +115,19 @@ export function orderTotal(shopId, lines, settings, promos) {
     perks: stacked,
     otherDiscounts: discounts.slice(1),
     shipping,
-    shippingUnknown: shipping === null,
+    importTax, // toll og mva. ved kjøp fra utlandet
+    importFee: imp ? imp.fee : 0,
+    shippingEstimated: known === null || !!imp,
     freeShippingAt: freeAt,
     missingForFree: freeAt && afterDiscount < freeAt ? freeAt - afterDiscount : 0,
     points,
-    total: afterDiscount + (shipping || 0) - points,
+    total: afterDiscount + shipping + importTax - points,
   };
 }
 
 // Mengde én pakke leverer, i valgt enhet
 export function amountPerPackage(prod, unit) {
+  if (prod.bd) return null; // pakke med ulike produkter: enhetsprisen gir ikke mening
   switch (unit) {
     case 'kg':
       return prod.g ? prod.g / 1000 : null;
@@ -139,6 +158,7 @@ export const CAT_UNITS = {
   pwo: ['kg'],
   aminosyrer: ['kg'],
   gainer: ['kg'],
+  karbo: ['kg'],
   barer: ['stk', 'gProtein'],
   drikke: ['stk', 'gProtein'],
   vitaminer: ['doser', 'stk', 'gO3'],
@@ -163,13 +183,10 @@ export function packagesFor(prod, unit, target) {
 
 // Smaksprøver (f.eks. 30 g til 1 kr) gir urimelige kilopriser og skal ikke rangeres
 const SAMPLE_RE = /sample|smaksprøve|prøvepose|prøvepakke|testpakke|\bprøve\b/i;
-const POWDER = new Set(['protein', 'kreatin', 'pwo', 'aminosyrer', 'gainer']);
+const POWDER = new Set(['protein', 'kreatin', 'pwo', 'aminosyrer', 'gainer', 'karbo']);
 export function isSample(prod) {
   return SAMPLE_RE.test(prod.n || '') || (POWDER.has(prod.c) && prod.g > 0 && prod.g < 50);
 }
-
-// Anslått frakt når butikken bare viser prisen i kassen
-export const UNKNOWN_SHIPPING = 79;
 
 // Billigste blanding av pakninger i én butikk som dekker minst `need` enheter.
 // cands: [{ a: mengde per pakke, price, ... }]. Grener og avgrenser (få kandidater, få pakker).
@@ -305,9 +322,7 @@ export function optimizeCart(needs, products, settings, promosByShop, opts = {})
     // Mengde kjøpt per behov (for «rekker til»)
     const bought = {};
     for (const o of orders) for (const it of o.items) bought[it.need] = (bought[it.need] || 0) + it.a * it.qty;
-    // Ukjent frakt regnes som et anslag når løsningene rangeres, så de ikke vinner bare fordi frakten mangler
-    const unknown = orders.filter((o) => o.shippingUnknown).length;
-    return { total, rankTotal: total + unknown * UNKNOWN_SHIPPING, orders, bought, unknownShipping: unknown > 0, pick };
+    return { total, rankTotal: total, orders, bought, estimatedShipping: orders.some((o) => o.shippingEstimated), pick };
   }
   const idx = new Array(needs.length).fill(0);
   const limit = 200000;
@@ -393,6 +408,7 @@ export const DAILY = {
   pwo: { unit: 'kg', perDay: 0.01 },
   aminosyrer: { unit: 'kg', perDay: 0.01 },
   gainer: { unit: 'kg', perDay: 0.1 },
+  karbo: { unit: 'kg', perDay: 0.05 },
   barer: { unit: 'stk', perDay: 1 },
   drikke: { unit: 'stk', perDay: 1 },
   vitaminer: { unit: 'doser', perDay: 1 },
