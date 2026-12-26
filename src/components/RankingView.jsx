@@ -24,7 +24,7 @@ export default function RankingView({ products, settings, promos, live, history 
   // «kr/g EPA+DHA» gir bare mening når bare omega-3 er valgt
   const units = UNITS[f.cat].filter((u) => u !== 'gO3' || (f.subs.length === 1 && f.subs[0] === 'omega3'));
   const unit = units.includes(f.unit) ? f.unit : defaultUnit(f.cat);
-  const filters = { ...f, unit, qty: Number(String(f.qty).replace(',', '.')) || 0 };
+  const filters = { ...f, unit, ship: f.ship !== false, qty: Number(String(f.qty).replace(',', '.')) || 0 };
   const rows = useMemo(() => rankRows(products, filters, settings, promos, history), [products, JSON.stringify(filters), settings, promos, history]);
   const histDays = useMemo(() => (history ? dayIndex(history.start, osloDate()) + 1 : 0), [history]);
   const flavors = useMemo(() => flavorIndex(products, f.cat), [products, f.cat]);
@@ -56,6 +56,18 @@ export default function RankingView({ products, settings, promos, live, history 
             ))}
           </div>
         </div>
+        {Object.keys(SUBCATEGORIES[f.cat]).length > 1 && (
+        <div className="field">
+          <label>Type</label>
+          <div className="chips cat-chips">
+            {Object.entries(SUBCATEGORIES[f.cat]).map(([id, l]) => (
+              <button key={id} className={`chip small ${f.subs.includes(id) ? 'on' : ''}`} onClick={() => toggleIn('subs', id)}>
+                {l}
+              </button>
+            ))}
+          </div>
+        </div>
+        )}
         <button className="ghost wide filter-toggle" onClick={() => setOpenFilters((o) => !o)} aria-expanded={openFilters}>
           {openFilters ? 'Skjul filtre' : `Filtre og sortering${active ? ` (${active})` : ''}`}
         </button>
@@ -69,6 +81,18 @@ export default function RankingView({ products, settings, promos, live, history 
               </button>
             ))}
           </div>
+        </div>
+        <div className="field">
+          <label>Pris</label>
+          <div className="seg">
+            <button className={f.ship !== false ? 'on' : ''} aria-pressed={f.ship !== false} onClick={() => set({ ship: true })}>
+              Med frakt
+            </button>
+            <button className={f.ship === false ? 'on' : ''} aria-pressed={f.ship === false} onClick={() => set({ ship: false })}>
+              Uten frakt
+            </button>
+          </div>
+          <p className="muted small">«Med frakt» viser hva én pakke koster deg totalt. Kjøper du flere varer samtidig, deles frakten. Det regner handlekurven ut.</p>
         </div>
         <div className="field">
           <label>Rekkefølge</label>
@@ -90,16 +114,6 @@ export default function RankingView({ products, settings, promos, live, history 
           </p>
         </div>
         <div className="field">
-          <label>Type</label>
-          <div className="chips">
-            {Object.entries(SUBCATEGORIES[f.cat]).map(([id, l]) => (
-              <button key={id} className={`chip small ${f.subs.includes(id) ? 'on' : ''}`} onClick={() => toggleIn('subs', id)}>
-                {l}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="field">
           <label htmlFor="qty">Mengde jeg vil kjøpe (gir pris inkl. frakt og rabatt)</label>
           <div className="qty">
             <input id="qty" inputMode="decimal" placeholder="f.eks. 2" value={f.qty} onChange={(e) => set({ qty: e.target.value })} />
@@ -110,7 +124,7 @@ export default function RankingView({ products, settings, promos, live, history 
               </button>
             )}
           </div>
-          <p className="muted small">Tomt felt gir pris per enhet for én pakke, med rabattene du har krysset av for, men uten frakt. Fyller du inn mengde, regnes antall pakker, rabattkoder, førstekjøpsrabatt og frakt (med gratisgrensen) inn.</p>
+          <p className="muted small">Tomt felt gir prisen for én pakke, med rabattene du har krysset av for. Fyller du inn mengde, regnes antall pakker, rabattkoder, førstekjøpsrabatt og frakt (med gratisgrensen) inn.</p>
         </div>
         <div className="field">
           <label>Smak</label>
@@ -136,7 +150,7 @@ export default function RankingView({ products, settings, promos, live, history 
         <div className="field">
           <label>Butikker</label>
           <div className="chips">
-            {SHOP_IDS.map((id) => (
+            {SHOP_IDS.filter((id) => products.some((p) => p.s === id)).map((id) => (
               <button key={id} className={`chip small ${f.shops.includes(id) ? 'on' : ''}`} onClick={() => toggleIn('shops', id)}>
                 {SHOPS[id].name}
               </button>
@@ -163,7 +177,7 @@ export default function RankingView({ products, settings, promos, live, history 
           <h2>
             {CATEGORIES[f.cat].label}: {withMetric.length} treff {f.sort === 'hist' ? 'sortert på hvor langt under egen snittpris de er' : `sortert på ${UNIT_LABEL[unit]}`}
             {f.onlyCheap ? ', bare billige nå' : ''}
-            {filters.qty ? ` for ${f.qty} ${QTY_LABEL[unit]} inkl. frakt` : ''}
+            {filters.qty ? ` for ${f.qty} ${QTY_LABEL[unit]} inkl. frakt` : filters.ship && f.sort !== 'hist' ? ' med frakt' : ''}
           </h2>
           {live.enabled && (
             <button className="ghost" onClick={() => live.refresh(rows.slice(0, LIVE_TOP_N).map((r) => r.prod), true)} disabled={live.busy.size > 0}>
@@ -185,7 +199,7 @@ export default function RankingView({ products, settings, promos, live, history 
         )}
         <ol className="cards">
           {rows.slice(0, shown).map((r, i) => (
-            <ProductCard key={r.prod.k} rank={i + 1} row={r} unit={unit} qtyMode={!!filters.qty} live={live} />
+            <ProductCard key={r.prod.k} rank={i + 1} row={r} unit={unit} qtyMode={!!filters.qty} live={live} ship={filters.ship} />
           ))}
         </ol>
         {rows.length > shown && (

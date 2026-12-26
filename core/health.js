@@ -17,6 +17,12 @@ export function staleShops(shops, now = Date.now()) {
   return new Set(Object.entries(shops || {}).filter(([, s]) => isStale(s, now)).map(([id]) => id));
 }
 
+// Butikker uten nye priser på to uker holdes helt utenfor siden
+export const DEAD_DAYS = 14;
+export function deadShops(shops, now = Date.now()) {
+  return new Set(Object.entries(shops || {}).filter(([, s]) => ageHours(s, now) > DEAD_DAYS * 24).map(([id]) => id));
+}
+
 const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 
 /**

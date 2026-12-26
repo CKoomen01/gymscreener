@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { planPeriods } from '../../core/pricing.js';
+import { planPeriods, PERIODS } from '../../core/pricing.js';
 import { planOnDay, itemOnDay, basketDays, toIndex } from '../../core/basket.js';
 import { osloDate, statsFromPrices } from '../../core/history.js';
 import { kr, shopName, linkFor, sizeLabel, shipText } from '../format.js';
@@ -58,6 +58,13 @@ export default function PeriodView({ products, settings, promos, history, goTo }
   const needs = useMemo(() => needsFor(picked, doses, flavors), [picked, doses, flavors]);
 
   const plan = useMemo(() => (needs.length ? planPeriods(needs, products, settings, promos, { maxShops }) : null), [needs, products, settings, promos, maxShops]);
+  // Samme kurv med én, to og tre butikker, så det er lett å se om en ekstra pakke er verdt bryet
+  const byShops = useMemo(
+    () => (needs.length ? [1, 2, 3].map((n) => planPeriods(needs, products, settings, promos, { maxShops: n, periods: PERIODS.filter((p) => p.months === months) })[0]?.best?.total ?? null) : [null, null, null]),
+    [needs, products, settings, promos, months]
+  );
+  const cheapest = Math.min(...byShops.filter((x) => x !== null));
+  const extraOne = byShops[0] !== null ? byShops[0] - cheapest : null;
   const chosen = plan?.find((p) => p.months === months);
   const maxMonth = plan ? Math.max(...plan.filter((p) => p.best).map((p) => p.perMonth)) : 0;
 
@@ -209,9 +216,15 @@ export default function PeriodView({ products, settings, promos, history, goTo }
                 <button key={n} className={maxShops === n ? 'on' : ''} aria-pressed={maxShops === n} onClick={() => setMaxShops(n)}>
                   <b>{n}</b>
                   {n === 1 ? 'butikk' : 'butikker'}
+                  <span className="shops-price">{byShops[n - 1] === null ? 'har ikke alt' : kr(byShops[n - 1])}</span>
                 </button>
               ))}
             </div>
+            {extraOne !== null && (
+              <p className="fine">
+                {extraOne < 1 ? 'Det lønner seg ikke å dele på flere butikker for denne kurven. Da får du alt i én pakke.' : `Alt i én pakke fra én butikk koster ${kr(extraOne)} mer enn den billigste fordelingen.`}
+              </p>
+            )}
             <p className="label">Periode</p>
             <div className="months">
               {[1, 3, 6, 12].map((m) => (

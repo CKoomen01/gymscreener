@@ -127,6 +127,7 @@ export function orderTotal(shopId, lines, settings, promos) {
 
 // Mengde én pakke leverer, i valgt enhet
 export function amountPerPackage(prod, unit) {
+  if (unit === 'pk') return 1; // hele pakker av en bestemt vare
   if (prod.bd) return null; // pakke med ulike produkter: enhetsprisen gir ikke mening
   switch (unit) {
     case 'kg':
@@ -149,7 +150,7 @@ export function amountPerPackage(prod, unit) {
   }
 }
 
-export const UNIT_LABEL = { kg: 'kr/kg', kgProtein: 'kr/kg protein', kgActive: 'kr/kg kreatin', stk: 'kr/stk', gProtein: 'kr/100 g protein', doser: 'kr/dagsdose', gO3: 'kr/g EPA+DHA' };
+export const UNIT_LABEL = { kg: 'kr/kg', kgProtein: 'kr/kg protein', kgActive: 'kr/kg kreatin', stk: 'kr/stk', gProtein: 'kr/100 g protein', doser: 'kr/dagsdose', gO3: 'kr/g EPA+DHA', pk: 'kr/pakke' };
 
 // Enheter som gir mening per kategori (første = standard i rangeringen)
 export const CAT_UNITS = {

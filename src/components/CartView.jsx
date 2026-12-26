@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { CATEGORIES, SUBCATEGORIES, FLAVOR_GROUPS } from '../../core/normalize.js';
 import { optimizeCart, defaultUnit, planPeriods, DAILY, UNKNOWN_SHIPPING } from '../../core/pricing.js';
 import { flavorOk, textOk } from '../../core/rank.js';
+import { isWanted } from '../cart.js';
 import { useStored } from '../settings.js';
 import { kr, shopName, sizeLabel, linkFor, shipText, totalText } from '../format.js';
 
@@ -27,10 +28,12 @@ function defaultPerDay(cat, unit) {
   const v = d && d.unit === unit ? d.perDay : KG_UNITS.includes(unit) ? 0.01 : 1;
   return KG_UNITS.includes(unit) ? String(Math.round(v * 1000)) : String(v);
 }
+// Hele pakker kan ikke deles på dager, så periodeplanen bruker kategoriens vanlige enhet
+const dayUnit = (n) => (n.unit === 'pk' ? DAILY[n.cat]?.unit || n.base : n.unit);
 const toNum = (x) => Number(String(x).replace(',', '.'));
 const perDayOf = (n) => {
-  const v = toNum(n.perDay ?? defaultPerDay(n.cat, n.unit));
-  return KG_UNITS.includes(n.unit) ? v / 1000 : v;
+  const v = toNum(n.perDay ?? defaultPerDay(n.cat, dayUnit(n)));
+  return KG_UNITS.includes(dayUnit(n)) ? v / 1000 : v;
 };
 const days = (n) => `${Math.round(n)} dager`;
 
@@ -54,21 +57,27 @@ function overlapNote(sol) {
 export default function CartView({ products, settings, promos, live }) {
   const [needs, setNeeds] = useStored('cart-v1', [newNeed('protein'), newNeed('kreatin')]);
   const [maxShops, setMaxShops] = useStored('cart-max', 2);
-  const [run, setRun] = useState(0);
+  // Bestemte varer lagt til fra listene regnes ut med en gang
+  const [run, setRun] = useState(() => (needs.some((n) => n.k) ? 1 : 0));
   const [mode, setMode] = useStored('cart-mode', 'amount');
   const [period, setPeriod] = useState(1);
   const upd = (id, patch) => setNeeds((ns) => ns.map((n) => (n.id === id ? { ...n, ...patch } : n)));
 
+  const label = (n) => n.name || `${CATEGORIES[n.cat].label}${n.q ? ` «${n.q}»` : ''}`;
+  const matches = (n) => (p, v) =>
+    n.k
+      ? isWanted(n, p) && flavorOk(v, { groups: n.groups }) && (n.allowShort || !p.sd)
+      : p.c === n.cat && (!n.subs.length || n.subs.includes(p.sc)) && textOk(p, n.q) && flavorOk(v, { groups: n.groups }) && (n.allowShort || !p.sd);
   const plan = useMemo(() => {
     if (!run || mode !== 'period') return null;
     const ns = needs
       .filter((n) => perDayOf(n) > 0)
       .map((n) => ({
         id: n.id,
-        label: `${CATEGORIES[n.cat].label}${n.q ? ` «${n.q}»` : ''}`,
-        unit: n.unit,
+        label: label(n),
+        unit: dayUnit(n),
         perDay: perDayOf(n),
-        filter: (p, v) => p.c === n.cat && (!n.subs.length || n.subs.includes(p.sc)) && textOk(p, n.q) && flavorOk(v, { groups: n.groups }) && (n.allowShort || !p.sd),
+        filter: matches(n),
       }));
     return planPeriods(ns, products, settings, promos, { maxShops });
   }, [run, mode, products, settings, promos, maxShops]);
@@ -79,10 +88,10 @@ export default function CartView({ products, settings, promos, live }) {
       .filter((n) => Number(n.amount) > 0)
       .map((n) => ({
         id: n.id,
-        label: `${CATEGORIES[n.cat].label}${n.q ? ` «${n.q}»` : ''}`,
+        label: label(n),
         unit: n.unit,
         amount: Number(String(n.amount).replace(',', '.')),
-        filter: (p, v) => p.c === n.cat && (!n.subs.length || n.subs.includes(p.sc)) && textOk(p, n.q) && flavorOk(v, { groups: n.groups }) && (n.allowShort || !p.sd),
+        filter: matches(n),
       }));
     return optimizeCart(ns, products, settings, promos, { maxShops });
   }, [run, mode, products, settings, promos, maxShops]);
@@ -106,6 +115,24 @@ export default function CartView({ products, settings, promos, live }) {
       <ol className="needs">
         {needs.map((n) => (
           <li key={n.id} className="need">
+            {n.k ? (
+              <div className="need-row fixed">
+                <strong>{n.name}</strong>
+                {mode === 'period' ? (
+                  <label>
+                    <input className="amount" inputMode="decimal" value={n.perDay ?? defaultPerDay(n.cat, dayUnit(n))} onChange={(e) => upd(n.id, { perDay: e.target.value })} aria-label={`Mengde per dag av ${n.name}`} /> {PER_DAY_LABEL[dayUnit(n)]}
+                  </label>
+                ) : (
+                  <label>
+                    <input className="amount" inputMode="numeric" value={n.amount} onChange={(e) => { upd(n.id, { amount: e.target.value }); setRun((r) => r + 1); }} aria-label={`Antall ${n.name}`} /> pakker
+                  </label>
+                )}
+                <button className="link danger" onClick={() => { setNeeds((ns) => ns.filter((x) => x.id !== n.id)); setRun((r) => r + 1); }}>
+                  Fjern
+                </button>
+              </div>
+            ) : (
+              <>
             <div className="need-row">
               <select value={n.cat} onChange={(e) => upd(n.id, { cat: e.target.value, subs: [], unit: DAILY[e.target.value]?.unit || defaultUnit(e.target.value), perDay: undefined })} aria-label="Kategori">
                 {Object.entries(CATEGORIES).map(([id, c]) => (
@@ -151,6 +178,8 @@ export default function CartView({ products, settings, promos, live }) {
                 <input type="checkbox" checked={n.allowShort} onChange={() => upd(n.id, { allowShort: !n.allowShort })} /> Tillat kort dato / outlet
               </label>
             </details>
+              </>
+            )}
           </li>
         ))}
       </ol>

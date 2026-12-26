@@ -73,7 +73,7 @@ function unitWord(prod, n) {
   return 'stk';
 }
 
-export default function ProductCard({ rank, row, unit, qtyMode, live }) {
+export default function ProductCard({ rank, row, unit, qtyMode, live, ship }) {
   const [open, setOpen] = useState(false);
   const { prod, v, up, matching, metric, order, qty } = row;
   const orig = prod.liveOf || prod.k;
@@ -164,7 +164,7 @@ export default function ProductCard({ rank, row, unit, qtyMode, live }) {
       <div className="price">
         <div className="metric">{metric !== null ? krSmart(metric) : '–'}</div>
         <div className="unit muted small">
-          {metric !== null ? UNIT_LABEL[unit] : prod.bd ? 'kan ikke sammenlignes' : `mangler data for ${UNIT_LABEL[unit]}`}
+          {metric !== null ? `${UNIT_LABEL[unit]}${ship && !qtyMode ? ' med frakt' : ''}` : prod.bd ? 'kan ikke sammenlignes' : `mangler data for ${UNIT_LABEL[unit]}`}
           {metric !== null && qtyMode && order.shippingEstimated && <div className="warn-text">frakt er anslått</div>}
         </div>
         <div className="pkg">
@@ -177,6 +177,7 @@ export default function ProductCard({ rank, row, unit, qtyMode, live }) {
             <>
               {kr(up.price)}
               {v.lp && <span className="strike small"> {kr(v.lp)}</span>}
+              {ship && <div className="muted small">{order.shipping || order.importTax ? `${totalText(order)} med frakt` : 'fri frakt'}</div>}
             </>
           )}
         </div>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { SHOPS, SHOP_IDS } from '../../core/shops.js';
 import { UNKNOWN_SHIPPING } from '../../core/pricing.js';
+import { ageHours, DEAD_DAYS } from '../../core/health.js';
 import { kr, timeAgo } from '../format.js';
 import { PROXY_URL } from '../config.js';
 
@@ -63,7 +64,7 @@ export default function ShopsView({ data, settings, setSettings, openSetup }) {
                 </h3>
                 <span className={`pill ${st?.status === 'ok' ? 'ok' : st?.status === 'stale' ? 'wait' : 'off'}`}>{st ? `${st.count} varer · ${timeAgo(st.scannedAt)}` : 'ikke skannet'}</span>
               </header>
-              {st?.status !== 'ok' && st?.reason && <p className="warn-text small">Siste skann: {st.reason}. Viser eldre priser.</p>}
+              {st?.status !== 'ok' && st?.reason && <p className="warn-text small">Siste skann: {st.reason}. {ageHours(st) > DEAD_DAYS * 24 ? 'Prisene er over to uker gamle og vises ikke på siden.' : 'Viser eldre priser.'}</p>}
               <dl>
                 <dt>Frakt</dt>
                 <dd>

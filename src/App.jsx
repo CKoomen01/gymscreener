@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { DATA_URL, HISTORY_URL, PROXY_URL, LIVE_TTL_MS } from './config.js';
 import { useSettings, useStored } from './settings.js';
 import { refreshProduct, proxyHealthy } from './live.js';
@@ -12,20 +12,21 @@ import CartView from './components/CartView.jsx';
 import ShopsView from './components/ShopsView.jsx';
 import FrontPage from './components/FrontPage.jsx';
 import PeriodView from './components/PeriodView.jsx';
+import SearchView from './components/SearchView.jsx';
 import WatchView from './components/WatchView.jsx';
 import { WatchContext } from './watches.js';
-import { staleShops } from '../core/health.js';
+import { deadShops, staleShops } from '../core/health.js';
 import { evaluate } from '../core/watch.js';
 import { SHOPS, SHOP_IDS } from '../core/shops.js';
 
 const TABS = [
   ['forside', 'Forside'],
-  ['periode', 'Billigst per periode'],
-  ['rangering', 'Billigst per kategori'],
+  ['periode', 'Per periode'],
+  ['rangering', 'Per kategori'],
   ['produkt', 'Samme produkt'],
   ['utvikling', 'Prisutvikling'],
   ['handlekurv', 'Handlekurv'],
-  ['varsler', 'Mine varsler'],
+  ['varsler', 'Varsler'],
   ['butikker', 'Butikker'],
 ];
 
@@ -34,7 +35,29 @@ export default function App() {
   const [history, setHistory] = useState(null);
   const [error, setError] = useState(null);
   const [settings, setSettings] = useSettings();
-  const [tab, setTab] = useStored('tab-v2', 'forside');
+  const [tab, setTabRaw] = useStored('tab-v2', 'forside');
+  const [query, setQuery] = useState('');
+  const q = useDeferredValue(query.trim());
+  // Fanen ligger i adressen, så tilbakeknappen virker og en fane kan lagres som bokmerke
+  const setTab = useCallback((t) => {
+    setQuery('');
+    setTabRaw(t);
+    if (window.location.hash !== `#${t}`) window.history.pushState(null, '', `#${t}`);
+  }, []);
+  useEffect(() => {
+    const read = () => {
+      const t = window.location.hash.slice(1);
+      if (TABS.some(([id]) => id === t)) setTabRaw(t);
+      return t;
+    };
+    if (!read()) window.history.replaceState(null, '', `#${tab}`);
+    const onPop = () => {
+      setQuery('');
+      read();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [showSetup, setShowSetup] = useState(false);
   const [live, setLive] = useState({}); // k -> { at, items }
   const [liveBusy, setLiveBusy] = useState(new Set());
@@ -71,15 +94,17 @@ export default function App() {
   const promos = useMemo(() => Object.fromEntries(Object.entries(data?.shops || {}).map(([id, s]) => [id, s.promos])), [data]);
 
   // Slår sammen full skann med live-oppdaterte produkter
-  const stale = useMemo(() => staleShops(data?.shops), [data]);
+  const dead = useMemo(() => deadShops(data?.shops), [data]);
+  const all = useMemo(() => (data ? data.products.filter((p) => !dead.has(p.s)) : []), [data, dead]);
+  const stale = useMemo(() => new Set([...staleShops(data?.shops)].filter((id) => !dead.has(id))), [data, dead]);
   const products = useMemo(() => {
     if (!data) return [];
     const replaced = new Set(Object.keys(live));
-    const out = data.products.filter((p) => !replaced.has(p.k));
+    const out = all.filter((p) => !replaced.has(p.k));
     for (const k of replaced) out.push(...live[k].items);
     // Priser eldre enn to døgn merkes, og holdes utenfor forside, plan og handlekurv
     return stale.size ? out.map((p) => (stale.has(p.s) && !(p.live && !p.liveFailed) ? { ...p, old: 1 } : p)) : out;
-  }, [data, live, stale]);
+  }, [all, live, stale]);
   const fresh = useMemo(() => products.filter((p) => !p.old), [products]);
   const hits = useMemo(() => (watchList.length ? watchList.filter((w) => evaluate(w, fresh, history).hit).length : 0), [watchList, fresh, history]);
 
@@ -119,7 +144,7 @@ export default function App() {
   return (
     <WatchContext.Provider value={watches}>
     <div className="app">
-      <header className="masthead">
+      <header className={`masthead ${tab === 'forside' && q.length < 2 ? '' : 'compact'}`}>
         <div className="mast-top">
           <span>{new Date().toLocaleDateString('nb-NO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
           <span className="mast-right">
@@ -135,10 +160,10 @@ export default function App() {
           Gym<span>screener</span>
         </h1>
         <div className="mast-bottom">
-          <span>Prisene på kosttilskudd i {SHOP_IDS.length} nettbutikker</span>
+          <span>Prisene på kosttilskudd i {SHOP_IDS.length - dead.size} nettbutikker</span>
           {data && (
             <span title={new Date(data.generatedAt).toLocaleString('nb-NO')}>
-              {data.products.length.toLocaleString('nb-NO')} priser · sjekket {timeAgo(data.generatedAt)}
+              {all.length.toLocaleString('nb-NO')} priser · sjekket {timeAgo(data.generatedAt)}
             </span>
           )}
         </div>
@@ -153,7 +178,17 @@ export default function App() {
         ))}
       </nav>
 
+      <div className="site-search" role="search">
+        <input type="search" aria-label="Søk i alle varer" placeholder="Søk i alle varer: whey 80, creapure, omega-3 …" value={query} onChange={(e) => setQuery(e.target.value)} />
+        {query && (
+          <button className="link" onClick={() => setQuery('')}>
+            Lukk søket
+          </button>
+        )}
+      </div>
+
       <main>
+        {data && q.length > 1 && <SearchView q={q} products={products} settings={settings} promos={promos} history={history} live={liveInfo} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
         {error && <div className="notice error">Klarte ikke å laste prisdata ({error}). Prøv å laste siden på nytt.</div>}
         {stale.size > 0 && (
           <div className="notice small">
@@ -161,14 +196,14 @@ export default function App() {
           </div>
         )}
         {!data && !error && <div className="notice">Laster priser…</div>}
-        {data && tab === 'forside' && <FrontPage products={fresh} settings={settings} promos={promos} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
-        {data && tab === 'periode' && <PeriodView products={fresh} settings={settings} promos={promos} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
-        {data && tab === 'rangering' && <RankingView products={products} settings={settings} promos={promos} live={liveInfo} history={history} />}
-        {data && tab === 'produkt' && <SameProductView products={products} settings={settings} promos={promos} live={liveInfo} history={history} />}
-        {data && tab === 'utvikling' && <AnalysisView products={data.products} history={history} />}
-        {data && tab === 'handlekurv' && <CartView products={fresh} settings={settings} promos={promos} live={liveInfo} />}
-        {data && tab === 'varsler' && <WatchView products={fresh} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
-        {data && tab === 'butikker' && <ShopsView data={data} settings={settings} setSettings={setSettings} openSetup={() => setShowSetup(true)} />}
+        {data && !(q.length > 1) && tab === 'forside' && <FrontPage products={fresh} settings={settings} promos={promos} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
+        {data && !(q.length > 1) && tab === 'periode' && <PeriodView products={fresh} settings={settings} promos={promos} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
+        {data && !(q.length > 1) && tab === 'rangering' && <RankingView products={products} settings={settings} promos={promos} live={liveInfo} history={history} />}
+        {data && !(q.length > 1) && tab === 'produkt' && <SameProductView products={products} settings={settings} promos={promos} live={liveInfo} history={history} />}
+        {data && !(q.length > 1) && tab === 'utvikling' && <AnalysisView products={all} history={history} />}
+        {data && !(q.length > 1) && tab === 'handlekurv' && <CartView products={fresh} settings={settings} promos={promos} live={liveInfo} />}
+        {data && !(q.length > 1) && tab === 'varsler' && <WatchView products={fresh} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
+        {data && !(q.length > 1) && tab === 'butikker' && <ShopsView data={data} settings={settings} setSettings={setSettings} openSetup={() => setShowSetup(true)} />}
       </main>
 
       <footer className="foot">

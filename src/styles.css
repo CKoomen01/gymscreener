@@ -317,7 +317,7 @@ a.buy { white-space: nowrap; }
 @keyframes blink { 50% { opacity: 0.25; } }
 
 /* ═════════ Forside ═════════ */
-.front { display: grid; gap: 64px; }
+.front { display: grid; grid-template-columns: minmax(0, 1fr); gap: 64px; }
 .kicker { font: 700 11.5px/1 'Archivo', sans-serif; text-transform: uppercase; letter-spacing: 0.14em; color: var(--accent); margin: 0 0 10px; }
 /* Store overskrifter i Anton: Å-ringen og Ø-streken går utenfor linjen, så de trenger luft over og under */
 .kicker + .display, .kicker + h2, .kicker + h1 { margin-top: 0.22em; }
@@ -411,7 +411,7 @@ mark { background: linear-gradient(transparent 12%, var(--hi) 12%, var(--hi) 88%
 .tile-gainer { --tile: #e0702a; } .tile-karbo { --tile: #a8781f; } .tile-barer { --tile: #5a3424; } .tile-drikke { --tile: #3f78b5; } .tile-vitaminer { --tile: #6f8a5b; }
 
 @media (max-width: 900px) {
-  .planner-grid { grid-template-columns: 1fr; }
+  .planner-grid { grid-template-columns: minmax(0, 1fr); }
   .shelf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cover { min-height: 380px; }
 }
@@ -504,3 +504,16 @@ mark { background: linear-gradient(transparent 12%, var(--hi) 12%, var(--hi) 88%
   .cat-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
   .cat-chips .chip { flex-shrink: 0; }
 }
+
+/* Søk på tvers av alt */
+.site-search { display: flex; gap: 12px; align-items: center; margin: -8px 0 20px; }
+.site-search input { flex: 1; min-width: 0; font-size: 16px; padding: 12px 14px; border: 1.5px solid var(--ink); border-radius: var(--radius); background: var(--surface); color: var(--text); }
+.search-results h2 { font-size: 20px; margin: 0 0 12px; }
+.search-group { margin-bottom: 28px; }
+.search-group h3 { margin: 0 0 8px; }
+.need-row.fixed { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.need-row.fixed strong { flex: 1 1 220px; }
+.need-row.fixed .amount { width: 70px; }
+.months button .shops-price { font-size: 12px; letter-spacing: 0; text-transform: none; margin-top: 4px; }
+.masthead.compact .mast-title { font-size: clamp(34px, 6vw, 56px); margin: 10px 0 2px; }
+.masthead.compact .mast-bottom { padding: 2px 0 8px; font-size: 13.5px; }

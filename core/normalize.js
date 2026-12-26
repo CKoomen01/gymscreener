@@ -99,7 +99,7 @@ export function parseCount(text) {
   return null;
 }
 
-const EXCLUDE = /proteinpasta|proteinbr(ø|o)d|\bbr(ø|o)d\b|proteinella|protein ?gr(ø|o)t|shaker|flaske|bottle|t-?skjorte|hoodie|\btights\b|shorts|singlet|\bbelte\b|straps|hansker|\bmatte\b|pannekake|pancake|pudding(?!.*protein ?pulver)|pean(ø|o)ttsm(ø|o)r|n(ø|o)ttesm(ø|o)r|\bspread\b|sirup|syrup|\bsaus\b|\bsauce\b|m(ü|u)sli|granola|\bchips\b|popcorn|nudler|\bpasta\b|\bgrøt\b|havregryn|frokostblanding|gavekort|kokebok|\bbok\b|sokker|\bkopp\b|\bboks\b|oppbevaring|pillbox|pilledosett|\bvekt\b(?!.*gainer)|rabattkort|bake ?mix|\bbaking\b|\bmel\b|peanut butter|\bkaffe\b(?!.*(protein|kreatin))|\bte\b|kombucha|smoothie|\bjuice\b|kokosvann|mineralvann|energidrikk(?!.*protein)|\bnocco\b|\bmonster\b|red bull|\bcelsius\b|powerade|sportsdrikk|smart ?shake|blender ?bottle|\bchalk\b|kokosmelk|coconut milk|havremelk|oat milk|lotion|\bserum\b|^scoop\b|måleskje|sjampo|shampoo|tannkrem|deodorant|\bsåpe\b|bodylotion|freeze-?dried|tørket frukt|oatmeal|porridge|\bgrøt\b|pastill/i;
+const EXCLUDE = /lukt(?:e)?salt|smelling salt|nikotinfri|nonico|proteinpasta|proteinbr(ø|o)d|\bbr(ø|o)d\b|proteinella|protein ?gr(ø|o)t|shaker|flaske|bottle|t-?skjorte|hoodie|\btights\b|shorts|singlet|\bbelte\b|straps|hansker|\bmatte\b|pannekake|pancake|pudding(?!.*protein ?pulver)|pean(ø|o)ttsm(ø|o)r|n(ø|o)ttesm(ø|o)r|\bspread\b|sirup|syrup|\bsaus\b|\bsauce\b|m(ü|u)sli|granola|\bchips\b|popcorn|nudler|\bpasta\b|\bgrøt\b|havregryn|frokostblanding|gavekort|kokebok|\bbok\b|sokker|\bkopp\b|\bboks\b|oppbevaring|pillbox|pilledosett|\bvekt\b(?!.*gainer)|rabattkort|bake ?mix|\bbaking\b|\bmel\b|peanut butter|\bkaffe\b(?!.*(protein|kreatin))|\bte\b|kombucha|smoothie|\bjuice\b|kokosvann|mineralvann|energidrikk(?!.*protein)|\bnocco\b|\bmonster\b|red bull|\bcelsius\b|powerade|sportsdrikk|smart ?shake|blender ?bottle|\bchalk\b|kokosmelk|coconut milk|havremelk|oat milk|lotion|\bserum\b|^scoop\b|måleskje|sjampo|shampoo|tannkrem|deodorant|\bsåpe\b|bodylotion|freeze-?dried|tørket frukt|oatmeal|porridge|\bgrøt\b|pastill/i;
 
 // Barer må ha protein i navnet, kategorien eller være fra et kjent proteinbar-merke
 const PROTEIN_BAR_BRAND = /barebells|\bquest\b|grenade|warrior|propud|njie|fulfil|misfits|nupo|big 100|core bar|\bpf\b|wispy|oh yeah|\bone bar\b|carb killa|swebar|smartsupps|nutramino|star nutrition|bodylab|chiefs|built bar|vitaprana/;
@@ -129,6 +129,9 @@ export function classify(raw) {
   // Merker som bare lager proteinbarer, der navnet ofte bare er smaken ("Barebells Salty Peanut")
   if (/barebells|swebar|fulfil|misfits|built bar/.test(name) && !vol && !/pulver|powder|spread/.test(name)) return { cat: 'barer', sub: 'protein' };
   if (/gainer|mass(?!asje)|weight ?gain|vekt(ø|o)kning/.test(all) && !/kreatin|creatine/.test(name)) return { cat: 'gainer', sub: 'gainer' };
+  // Karbohydrater og energigel ligger ofte under butikkens pre-workout-hylle
+  if (/malto?de(x|ks)trin|energi ?gel|energy ?gel|loaded gel|vitargo|cream of rice/.test(name) && !/pre[\s-]?workout|\bpwo\b|protein|whey|kreatin|creatine/.test(name)) return { cat: 'karbo', sub: /gel\b/.test(name) ? 'gel' : 'pulver' };
+  if (/druesukker/.test(name) && !(parseWeight(raw.name) >= 250)) return null; // druesukker-godteri
   // «C4 Whey Protein» er proteinpulver fra et PWO-merke, ikke pre-workout
   const pwoBrandOnly = /\bc4\b/.test(name) && /whey|protein|isolate/.test(name) && !/pre[\s-]?workout|\bpwo\b/.test(name);
   if ((!pwoBrandOnly && /pre[\s-]?workout|\bpwo\b|\bpre\b|\bpump\b|\bc4\b|n\.?o\.?[\s-]?xplode|preworkout/.test(name)) || (/pwo|pre-?workout/.test(cat) && !/kreatin|creatine|bcaa|eaa|protein|whey|kollagen|collagen|alanin|citrul|arginin|aakg|glutamin|taurin|tyrosin/.test(name))) {
@@ -167,14 +170,14 @@ export function classify(raw) {
   return (
     v(/omega|fiskeolje|fish ?oil|krill|tran\b|cod liver/.test(name), 'omega3') ||
     v(/multi ?vitamin|multivit|multi\b|daily vitamin|allround/.test(name) && !/multi ?(zink|zinc|sink|magnesium|mineral)/.test(name), 'multi') ||
-    v(/(folsyre|folat|folic|\bb12\b|b-?kompleks|b-?complex)/.test(name) && !/vitamin d\b|\bd3\b|\bd-vitamin/.test(name), 'b') ||
+    v(/(folsyre|folat|folic|\bbio-folin|\bb12\b|b-?kompleks|b-?complex)/.test(name) && !/vitamin d\b|\bd3\b|\bd-vitamin/.test(name), 'b') ||
     v(/\bd[\s-]?vitamin|vitamin d\b|vitamin d3|\bd3\b|d-?pearls/.test(name), 'd') ||
     v(/magnesium/.test(name), 'magnesium') ||
     v(/\bsink\b|zink|zinc|\bzma\b/.test(name), 'sink') ||
-    v(/c[\s-]?vitamin|vitamin c|ester-?c/.test(name), 'c') ||
+    v(/\bc[\s-]?vitamin|vitamin[\s-]c\b|ester-?c\b/.test(name) && !/\bjern\b|\biron\b|\bmsm\b/.test(name), 'c') ||
     v(/b[\s-]?vitamin|vitamin b|b12|b-?kompleks|b-?complex/.test(name), 'b') ||
     v(/elektrolytt|electrolyte|hydration|salt ?tab|lmnt/.test(name), 'elektrolytter') ||
-    v(/\bjern\b|iron/.test(name), 'jern') ||
+    v(/\bjern\b|\biron\b/.test(name) && !/uten jern|without iron|iron[\s-]free/.test(name), 'jern') ||
     v(/kalsium|calcium/.test(name), 'kalsium') ||
     v(/kollagen|collagen/.test(name), 'kollagen') ||
     v(/vitamin|mineral/.test(all) && !/drikke/.test(name), 'annet')

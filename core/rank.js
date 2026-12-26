@@ -1,5 +1,6 @@
 // Rangering per kategori. Rent funksjonelt, slik at det kan testes uten nettleser.
 import { unitPrice, orderTotal, amountPerPackage, packagesFor, isSample } from './pricing.js';
+import { SHOPS } from './shops.js';
 import { priceStats, seriesKey } from './history.js';
 
 export function flavorOk(v, f) {
@@ -13,15 +14,18 @@ export function flavorOk(v, f) {
 
 export function textOk(prod, q) {
   if (!q) return true;
-  const hay = `${prod.n} ${prod.b || ''}`.toLowerCase();
-  return q
-    .toLowerCase()
-    .split(/\s+/)
+  // Bindestrek og mellomrom skal ikke avgjøre: «whey80», «whey 80» og «whey-80» gir samme treff
+  const plain = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const hay = plain(`${prod.n} ${prod.b || ''} ${SHOPS[prod.s]?.name || ''}`);
+  const tight = hay.replace(/ /g, '');
+  return plain(q)
+    .split(' ')
     .filter(Boolean)
-    .every((w) => hay.includes(w));
+    .every((w) => hay.includes(w) || tight.includes(w));
 }
 
-// f: { cat, subs[], groups[], flavor, shops[], hideShort, showOut, q, unit, qty, minG, maxG, onlyCheap, sort }
+// f: { cat, subs[], groups[], flavor, shops[], hideShort, showOut, q, unit, qty, minG, maxG, onlyCheap, sort, ship }
+// ship: ta med frakt og gebyrer i enhetsprisen også når det bare kjøpes én pakke
 // history: prishistorikk (valgfri). Statistikken sammenligner butikkens hyllepris (v.p) med egen historikk.
 export function rankRows(products, f, settings, promos, history) {
   const rows = [];
@@ -47,7 +51,7 @@ export function rankRows(products, f, settings, promos, history) {
     const order = orderTotal(prod.s, [line], settings, promos?.[prod.s]);
     let metric = null;
     if (per) {
-      if (f.qty > 0 && qty) metric = order.total / (qty * per);
+      if (f.ship || (f.qty > 0 && qty)) metric = order.total / ((qty || 1) * per);
       // Uten mengde: én pakke med rabattene du har krysset av for, uten frakt
       else metric = (order.total - (order.shipping || 0)) / per;
       if (f.unit === 'gProtein' && metric !== null) metric *= 100;
@@ -56,16 +60,30 @@ export function rankRows(products, f, settings, promos, history) {
     if (f.onlyCheap && stats?.level !== 'billig') continue;
     rows.push({ prod, v: best.v, up: best.up, matching: vs, metric, per, qty, order, stats });
   }
+  const out = mergeSame(rows);
   // Varer med gamle priser (butikken har ikke svart på over to døgn) står etter de ferske
   const old = (r) => (r.prod.old ? 1 : 0);
   if (f.sort === 'hist') {
     // Mest under egen snittpris først; varer uten nok historikk sist
     const score = (r) => (r.stats && r.stats.days >= 2 ? r.stats.vsMean : Infinity);
-    rows.sort((a, b) => old(a) - old(b) || score(a) - score(b) || (a.metric ?? Infinity) - (b.metric ?? Infinity));
+    out.sort((a, b) => old(a) - old(b) || score(a) - score(b) || (a.metric ?? Infinity) - (b.metric ?? Infinity));
   } else {
-    rows.sort((a, b) => old(a) - old(b) || (a.metric ?? Infinity) - (b.metric ?? Infinity) || a.up.price - b.up.price);
+    out.sort((a, b) => old(a) - old(b) || (a.metric ?? Infinity) - (b.metric ?? Infinity) || a.up.price - b.up.price);
   }
-  return rows;
+  return out;
+}
+
+// Noen butikker har én side per smak. Samme vare til samme pris vises som én rad, med alle smakene.
+function mergeSame(rows) {
+  const m = new Map();
+  for (const r of rows) {
+    const p = r.prod;
+    const key = [p.s, p.n, p.g, p.cnt, p.sd, r.up.price, r.metric].join('|');
+    const first = m.get(key);
+    if (first) first.matching = [...first.matching, ...r.matching];
+    else m.set(key, r);
+  }
+  return [...m.values()];
 }
 
 // Alle smaker som finnes i en kategori, med antall produkter

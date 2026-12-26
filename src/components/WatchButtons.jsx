@@ -3,6 +3,7 @@ import { DAILY } from '../../core/pricing.js';
 import { refillEnd } from '../../core/watch.js';
 import { osloDate } from '../../core/history.js';
 import { newId, useWatches } from '../watches.js';
+import { addToCart } from '../cart.js';
 import { kr, shopName } from '../format.js';
 
 const DAY = 86400000;
@@ -19,7 +20,8 @@ export default function WatchButtons({ prod, price }) {
   const [max, setMax] = useState('');
   const [qty, setQty] = useState('1');
   const [days, setDays] = useState('');
-  if (!w || prod.bd) return null;
+  const [inCart, setInCart] = useState(false);
+  if (!w) return null;
   const k = prod.liveOf || prod.k;
   const mine = w.list.filter((x) => x.k === k);
   const base = { k, n: `${prod.n} (${shopName(prod.s)})`, c: prod.c, u: 'pakke' };
@@ -30,6 +32,17 @@ export default function WatchButtons({ prod, price }) {
   const num = (s) => Number(String(s).replace(',', '.'));
   return (
     <div className="watch-line small">
+      <button
+        className="link"
+        onClick={() => {
+          addToCart(prod);
+          setInCart(true);
+        }}
+      >
+        {inCart ? 'Lagt i handlekurven ✓' : 'Legg i handlekurven'}
+      </button>
+      {!prod.bd && <>
+      {' · '}
       <button className="link" onClick={() => setForm(form === 'folg' ? null : 'folg')} aria-expanded={form === 'folg'}>
         Følg prisen
       </button>
@@ -45,6 +58,7 @@ export default function WatchButtons({ prod, price }) {
       >
         Jeg kjøpte denne
       </button>
+      </>}
       {mine.length > 0 && <span className="muted"> · i «Mine varsler»</span>}
       {form === 'folg' && (
         <div className="watch-form">

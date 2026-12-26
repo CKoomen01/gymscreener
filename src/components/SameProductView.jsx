@@ -71,7 +71,7 @@ export default function SameProductView({ products, settings, promos, live, hist
             const stats = history ? priceStats(history, seriesKey(p.liveOf || p.k, v.id), v.p) : null;
             return { p, v, up, order, inStock: !!v.st, stats };
           })
-          .sort((a, b) => b.inStock - a.inStock || (a.p.old || 0) - (b.p.old || 0) || a.order.total - (a.order.shipping || 0) - (b.order.total - (b.order.shipping || 0)));
+          .sort((a, b) => b.inStock - a.inStock || (a.p.old || 0) - (b.p.old || 0) || a.order.total - b.order.total);
         return (
           <article key={key} className="group">
             <header>
