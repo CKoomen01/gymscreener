@@ -5,6 +5,8 @@ import { priceStats, seriesKey } from './history.js';
 
 // Laveste pris per enhet som er troverdig i Norge. Satt godt under de billigste ekte tilbudene.
 export const FLOOR = { protein: 110, kreatin: 110, pwo: 110, aminosyrer: 90, gainer: 45, karbo: 25, barer: 4, drikke: 6, vitaminer: 0.12 };
+// Virkestoff billigere enn dette (kr per g EPA+DHA, g magnesium, mg D-vitamin) er feillest, ikke et kupp
+const STRENGTH_FLOOR = { omega3: ['gO3', 2, 'o3'], magnesium: ['gMg', 3, 'mg'], d: ['mgD', 3, 'd'] };
 const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 
 export function checkProducts(products, history) {
@@ -19,6 +21,12 @@ export function checkProducts(products, history) {
     delete p.q;
     const low = price(p);
     if (!low || isSample(p) || p.bd) continue;
+    const [su, floor, key] = STRENGTH_FLOOR[p.sc] || [];
+    const sm = su ? perUnit(low, p, su) : null;
+    if (sm !== null && sm < floor) {
+      if (p.at) delete p.at[key];
+      if (p.ad) delete p.ad[key];
+    }
     const unit = defaultUnit(p.c);
     const m = perUnit(low, p, unit);
     let why = null;

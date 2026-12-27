@@ -288,12 +288,8 @@ export function dosing(raw, count, sub, size = {}) {
   }
   // Stemmer ikke innholdet med styrken i navnet, vises ingen av dem
   if (count) {
-    for (const [k, re, lo, hi] of [['mg', /(\d{2,4})\s*(mg)\b/i, 0.4, 1.15], ['o3', /(\d{3,4})\s*(mg)\b/i, 0, 1.05], ['d', /(\d{1,5}(?:[.,]\d+)?)\s*(µg|μg|mcg|ug|ie|iu)\b/i, 0.4, 1.15]]) {
-      const m = at[k] && ['omega3', 'd', 'magnesium'].includes(sub) && (k === 'd') === (sub === 'd') && String(raw.name || '').match(re);
-      if (!m) continue;
-      const v = Number(m[1].replace(',', '.')) / (/i[eu]/i.test(m[2]) ? 40 : 1);
-      const per = at[k] / count;
-      if (per > v * hi || per < v * lo) {
+    for (const k of ['mg', 'o3', 'd']) {
+      if (at[k] && nameConflict(raw.name, sub, k, at[k] / count)) {
         delete at[k];
         delete ad[k];
       }
@@ -303,6 +299,16 @@ export function dosing(raw, count, sub, size = {}) {
 }
 
 // Målgruppe som bør vises (produkter for barn, gravide, eldre osv.)
+// Strider innholdet per kapsel mot styrken i navnet? «Omega 3 650mg» kan ikke gi 990 mg EPA+DHA.
+const NAME_STRENGTH = { mg: [/(\d{2,4})\s*(mg)\b/i, 0.4, 1.15, 'magnesium'], o3: [/(\d{3,4})\s*(mg)\b/i, 0, 1.05, 'omega3'], d: [/(\d{1,5}(?:[.,]\d+)?)\s*(µg|μg|mcg|ug|ie|iu)\b/i, 0.4, 1.15, 'd'] };
+export function nameConflict(name, sub, key, per) {
+  const [re, lo, hi, type] = NAME_STRENGTH[key];
+  const m = sub === type && String(name || '').match(re);
+  if (!m) return false;
+  const v = Number(m[1].replace(',', '.')) / (/i[eu]/i.test(m[2]) ? 40 : 1);
+  return per > v * hi || per < v * lo;
+}
+
 export function targetGroup(name) {
   const n = String(name || '').toLowerCase();
   if (/\bbarn(?:e\s?vit\w*|s|et)?\b|\b(?:kids|junior|child|children|baby)\b/.test(n)) return 'barn';

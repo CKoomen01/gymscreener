@@ -4,8 +4,9 @@ import { classify, parseCount, normBrand } from '../core/normalize.js';
 import { rekey } from '../core/match.js';
 import { fillFromOthers } from '../core/fill.js';
 import { checkProducts } from '../core/sanity.js';
-import { acceptAnswer, applyEnrich, needsEnrich } from '../core/enrich.js';
+import { acceptAnswer, applyEnrich, needsEnrich, VERSION } from '../core/enrich.js';
 import { amountPerPackage, bestUnit, perUnit, unitsFor } from '../core/pricing.js';
+import { findDrops } from '../core/alerts.js';
 import { rankRows } from '../core/rank.js';
 import { dosing, targetGroup } from '../core/dosing.js';
 import { SHOPS, SHOP_IDS } from '../core/shops.js';
@@ -74,8 +75,27 @@ test('AI-svar godtas bare med sitat som står på siden', () => {
   assert.equal(acceptAnswer('dose', { amount: 700, amountPer: 'dag', amountQuote: 'EPA + DHA 700 mg' }, page, 'omega3'), null);
   const p = prod({ s: 'a', n: 'O' });
   assert.equal(needsEnrich(p), 'dose');
-  applyEnrich([p], { [p.u]: { upd: 2, cnt: 90, am: 600, per: 'dag' } });
+  applyEnrich([p], { [p.u]: { upd: 2, cnt: 90, am: 600, per: 'dag', v: VERSION } });
   assert.deepEqual([p.cnt, p.dd, p.at.o3, p.ad.o3], [90, 45, 27000, 600]);
+});
+
+test('AI-lest styrke: EPA alene, feil enhet og strid med navnet avvises', () => {
+  const page = 'hvorav EPA | 160 mg | 480 mg | - hvorav DHA | 100 mg | 300 mg. Hver porsjon gir 100 µg (4000 IE) vitamin D3';
+  const o = (x) => acceptAnswer('dose', { amountPer: 'enhet', ...x }, page, 'omega3');
+  assert.equal(o({ amount: 160, amountQuote: 'EPA | 160 mg' }), null);
+  assert.equal(o({ amount: 160, amountQuote: 'EPA | 160 mg | 480 mg | - hvorav DHA | 100 mg' }), null);
+  assert.equal(o({ amount: 160, amountQuote: 'EPA | 160 mg', amountDha: 100, dhaQuote: 'DHA | 100 mg' }).am, 260);
+  const d = (amount) => acceptAnswer('dose', { amount, amountPer: 'enhet', amountQuote: '100 µg (4000 IE)' }, page, 'd').am;
+  assert.deepEqual([d(100), d(4000)], [100, 100]);
+  const p = prod({ s: 'a', n: 'Omega 3 650mg (120 stk)', cnt: 120, dd: 120 });
+  applyEnrich([p], { [p.u]: { am: 990, per: 'enhet', v: VERSION } });
+  assert.equal(p.at, undefined);
+});
+
+test('rettet pakningsstørrelse gir ikke falskt prisfall-varsel', () => {
+  const a = prod({ s: 'a', n: '2 x 90 kapsler', cnt: 90, v: [{ ...v(167), id: 'x' }] });
+  assert.equal(findDrops([a], [{ ...a, cnt: 180 }], null).length, 0);
+  assert.equal(findDrops([{ ...a, v: [{ ...v(400), id: 'x' }] }], [{ ...a, cnt: 180 }], null).length, 1);
 });
 
 test('styrke: enhet velges automatisk, og megadoser av D-vitamin rangeres ikke', () => {
@@ -131,4 +151,10 @@ test('B-kompleks, sportstape og homøopati er ikke multivitamin', () => {
   assert.equal(classify({ name: 'Daily Vitamin B Complex 100 kapsler', shopCategory: 'Vitaminer' }).sub, 'b');
   assert.equal(classify({ name: 'Daily Vitamin 90 kapsler', shopCategory: 'Vitaminer' }).sub, 'multi');
   for (const n of ['Coach Tape, allround, 38 mm', 'Helios økologisk allround 100 g']) assert.notEqual(classify({ name: n, shopCategory: 'Vitaminer' })?.sub, 'multi');
+});
+
+test('urimelig billig styrke fjernes', () => {
+  const p = prod({ s: 'bodylab', n: 'Omega', cnt: 120, dd: 120, at: { o3: 118800 }, ad: { o3: 990 }, v: [v(169)] });
+  checkProducts([p], null);
+  assert.deepEqual([p.at.o3, p.ad.o3], [undefined, undefined]);
 });

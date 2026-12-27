@@ -74,7 +74,9 @@ export function findDrops(prevProducts, products, history, { threshold = DROP_TH
         source = 'historikk';
       }
       if (!(prevPrice > 0)) continue;
-      const drop = 1 - v.p / prevPrice;
+      // Endret størrelse: både pakkeprisen og prisen per enhet må ha falt. Ellers gir en rettet eller endret
+      // pakningsstørrelse («2 x 90» lest som 180 i stedet for 90) et prisfall som aldri skjedde.
+      const drop = Math.min(1 - v.p / prevPrice, sizeChanged ? 1 - v.p / before.price : 1);
       if (drop + 1e-9 >= threshold) {
         out.push({ key, prod: p, variant: v, prevPrice: Math.round(prevPrice * 100) / 100, price: v.p, drop, source, sizeChanged });
       }

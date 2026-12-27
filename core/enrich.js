@@ -3,9 +3,11 @@
 
 // Butikker som i robots.txt sier nei til at innholdet brukes i AI, eller som sperrer AI-roboter
 export const NO_AI = new Set(['xxl', 'sportylab']);
+import { nameConflict } from './dosing.js';
+
 const RETRY_DAYS = 30;
 // Økes når AI-en spørres om mer enn før, så varer den ikke fant svar på, prøves på nytt
-export const VERSION = 2;
+export const VERSION = 3;
 export const STRENGTH = { omega3: 'o3', d: 'd', magnesium: 'mg' };
 // Troverdig innhold: per dag og per kapsel (mg EPA+DHA, µg D-vitamin, mg magnesium)
 const DAY = { o3: [40, 5000], d: [1, 250], mg: [20, 800] };
@@ -78,8 +80,17 @@ export function acceptAnswer(want, answer, pageText, sub) {
   const a = Number(answer.amount);
   const key = STRENGTH[sub];
   if (key && a > 0 && ['dag', 'enhet'].includes(answer.amountPer) && quoted(answer.amountQuote, a)) {
-    const ie = key === 'd' && /\b(?:ie|iu)\b|\d(?:ie|iu)/.test(norm(answer.amountQuote));
-    const v = ie ? a / 40 : a;
+    const q = norm(answer.amountQuote);
+    // «100 µg (4000 IE)»: enheten som står rett etter tallet, gjelder
+    const ie = key === 'd' && (a > 500 || new RegExp(`(?<!\\d)${a}\\s*(?:ie|iu)\\b`).test(q));
+    let v = ie ? a / 40 : a;
+    if (key === 'o3') {
+      // EPA alene er ikke nok: enten summen av begge, eller begge tallene hver for seg
+      const dha = Number(answer.amountDha);
+      const both = /epa/.test(q) && /dha/.test(q);
+      if (dha > 0 && /epa/.test(q) && quoted(answer.dhaQuote, dha) && /dha/.test(norm(answer.dhaQuote))) v = a + dha;
+      else if (!both || /epa\D{0,45}\d+.*dha\D{0,45}\d/.test(q)) v = 0;
+    }
     // Helsepåstanden «ved et daglig inntak på 250 mg EPA og DHA» er ikke innholdet
     if (inside(v, answer.amountPer === 'dag' ? DAY[key] : UNIT[key]) && !/inntak|oppnås/.test(norm(answer.amountQuote))) Object.assign(out, { am: v, per: answer.amountPer });
   }
@@ -111,9 +122,9 @@ export function applyEnrich(products, cache) {
         hit = true;
       }
       const key = STRENGTH[p.sc];
-      if (key && c.am && !p.at?.[key]) {
+      if (key && c.am && c.v === VERSION && !p.at?.[key]) {
         const total = c.per === 'dag' ? p.dd && c.am * p.dd : p.cnt && c.am * p.cnt;
-        if (total) {
+        if (total && !(p.cnt && nameConflict(p.n, p.sc, key, total / p.cnt))) {
           p.at = { ...(p.at || {}), [key]: Math.round(total) };
           p.atFrom = 'ai';
           if (p.dd && !p.ad?.[key]) p.ad = { ...(p.ad || {}), [key]: Math.round((total / p.dd) * 10) / 10 };

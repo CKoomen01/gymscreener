@@ -32,6 +32,8 @@ const SCHEMA = {
       amount: { type: 'NUMBER', nullable: true },
       amountPer: { type: 'STRING', enum: ['dag', 'enhet'], nullable: true },
       amountQuote: { type: 'STRING', nullable: true },
+      amountDha: { type: 'NUMBER', nullable: true },
+      dhaQuote: { type: 'STRING', nullable: true },
     },
     required: ['nr'],
   },
@@ -45,7 +47,7 @@ Regler:
 - «dose»: anbefalt antall kapsler/tabletter/gummies per dag for voksne (unitsPerDay). Står det et intervall, bruk det laveste.
 - For «dose» også: antall kapsler/tabletter i pakken (unitsInPack), med ordrett sitat i packQuote.
 - Står det «og innhold av X»: amount er mengden X. amountPer er «dag» når tallet gjelder dagsdosen, «enhet» når det gjelder én kapsel/tablett. Gjelder tallet 2 eller flere kapsler uten at det er dagsdosen, sett amount til null. Ordrett sitat i amountQuote.
-  EPA+DHA: summen i mg bare når summen selv står i teksten. Ikke mengden fiskeolje eller omega-3 totalt, og ikke «inntak på 250 mg EPA og DHA» fra helsepåstander.
+  EPA+DHA: står summen i teksten, sett den i amount. Står EPA og DHA hver for seg, sett EPA i amount og DHA i amountDha fra samme kolonne, med hvert sitt sitat (dhaQuote for DHA). Ikke mengden fiskeolje eller omega-3 totalt, og ikke «inntak på 250 mg EPA og DHA» fra helsepåstander.
   Magnesium: rent (elementært) magnesium i mg, ikke vekten av sitrat, glysinat o.l.
   D-vitamin: µg, eller IE slik det står.
 - quote: kopier ordrett den korte teksten (maks 150 tegn) der tallet står. For porsjon må både protein og porsjonsvekt være med i sitatet.
