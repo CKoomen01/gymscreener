@@ -1,5 +1,7 @@
 // Prisberegning: medlemspris, rabattkoder, førstekjøpsrabatt, frakt og handlekurv-optimalisering.
 import { SHOPS, shippingCost } from './shops.js';
+import { fullDoses } from './pwo.js';
+import { usefulProtein } from './protein.js';
 
 // settings: { members: {shop:true}, firstTime: {shop:true}, points: bool, codes: bool, delivery: 'cheapest'|'home', shipOverride: {shop:{cheapest,home}} }
 
@@ -146,7 +148,8 @@ export function amountPerPackage(prod, unit) {
     case 'kg':
       return prod.g ? prod.g / 1000 : null;
     case 'kgProtein':
-      return prod.g && prod.pp ? (prod.g * prod.pp) / 100 / 1000 : null;
+      // Kjent fyll (kollagen, glycin o.l.) trekkes fra
+      return prod.g && prod.pp ? (prod.g * usefulProtein(prod)) / 100 / 1000 || null : null;
     case 'kgActive':
       return prod.ag ? prod.ag / 1000 : prod.c === 'kreatin' && prod.sc === 'monohydrat' && prod.g ? prod.g / 1000 : null;
     case 'stk':
@@ -155,6 +158,8 @@ export function amountPerPackage(prod, unit) {
       return prod.pu ? prod.pu * (prod.cnt || 1) : null;
     case 'doser':
       return prod.dd || null;
+    case 'fullDose':
+      return fullDoses(prod.pw);
     case 'gO3':
       // Gram EPA+DHA i hele pakken
       return actives(prod, 'o3') / 1000 || null;
@@ -168,13 +173,13 @@ export function amountPerPackage(prod, unit) {
   }
 }
 
-export const UNIT_LABEL = { kg: 'kr/kg', kgProtein: 'kr/kg protein', kgActive: 'kr/kg kreatin', stk: 'kr/stk', gProtein: 'kr/100 g protein', doser: 'kr/dagsdose', gO3: 'kr/g EPA+DHA', gMg: 'kr/g magnesium', mgD: 'kr/mg D-vitamin', pk: 'kr/pakke' };
+export const UNIT_LABEL = { kg: 'kr/kg', kgProtein: 'kr/kg protein', kgActive: 'kr/kg kreatin', stk: 'kr/stk', gProtein: 'kr/100 g protein', doser: 'kr/dagsdose', fullDose: 'kr/full dose', gO3: 'kr/g EPA+DHA', gMg: 'kr/g magnesium', mgD: 'kr/mg D-vitamin', pk: 'kr/pakke' };
 
 // Enheter som gir mening per kategori (første = standard i rangeringen)
 export const CAT_UNITS = {
   protein: ['kgProtein', 'kg'],
   kreatin: ['kgActive', 'kg'],
-  pwo: ['kg'],
+  pwo: ['fullDose', 'kg'],
   aminosyrer: ['kg'],
   gainer: ['kg'],
   karbo: ['kg'],
@@ -184,7 +189,7 @@ export const CAT_UNITS = {
 };
 
 export function defaultUnit(cat) {
-  return { protein: 'kgProtein', kreatin: 'kgActive', barer: 'stk', drikke: 'stk', vitaminer: 'doser' }[cat] || 'kg';
+  return { protein: 'kgProtein', kreatin: 'kgActive', pwo: 'fullDose', barer: 'stk', drikke: 'stk', vitaminer: 'doser' }[cat] || 'kg';
 }
 
 export function perUnit(price, prod, unit) {
@@ -424,7 +429,7 @@ export function optimizeCart(needs, products, settings, promosByShop, opts = {})
 export const DAILY = {
   protein: { unit: 'kgProtein', perDay: 0.03 },
   kreatin: { unit: 'kgActive', perDay: 0.005 },
-  pwo: { unit: 'kg', perDay: 0.01 },
+  pwo: { unit: 'fullDose', perDay: 1 },
   aminosyrer: { unit: 'kg', perDay: 0.01 },
   gainer: { unit: 'kg', perDay: 0.1 },
   karbo: { unit: 'kg', perDay: 0.05 },

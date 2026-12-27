@@ -34,6 +34,11 @@ const SCHEMA = {
       amountQuote: { type: 'STRING', nullable: true },
       amountDha: { type: 'NUMBER', nullable: true },
       dhaQuote: { type: 'STRING', nullable: true },
+      servingsInPack: { type: 'INTEGER', nullable: true },
+      caffeineMg: { type: 'NUMBER', nullable: true },
+      citrullineMg: { type: 'NUMBER', nullable: true },
+      citrullineIsMalate: { type: 'BOOLEAN', nullable: true },
+      betaAlanineMg: { type: 'NUMBER', nullable: true },
     },
     required: ['nr'],
   },
@@ -50,9 +55,10 @@ Regler:
   EPA+DHA: står summen i teksten, sett den i amount. Står EPA og DHA hver for seg, sett EPA i amount og DHA i amountDha fra samme kolonne, med hvert sitt sitat (dhaQuote for DHA). Ikke mengden fiskeolje eller omega-3 totalt, og ikke «inntak på 250 mg EPA og DHA» fra helsepåstander.
   Magnesium: rent (elementært) magnesium i mg, ikke vekten av sitrat, glysinat o.l.
   D-vitamin: µg, eller IE slik det står.
+- «pwo»: innholdet i én hel porsjon: koffein (caffeineMg), citrullin (citrullineMg, og citrullineIsMalate når det er citrullinmalat) og beta-alanin (betaAlanineMg), alle i mg. Oppgi også porsjonens vekt i gram (servingGrams) og antall porsjoner i pakken (servingsInPack). Alle tall må gjelde samme porsjonsstørrelse. Står innholdet for både halv og hel porsjon, bruk hel.
 - quote: kopier ordrett den korte teksten (maks 150 tegn) der tallet står. For porsjon må både protein og porsjonsvekt være med i sitatet.
 
-${batch.map((x, i) => `### ${i + 1}. ${x.p.n} – finn ${x.want === 'pp' ? 'protein' : `dose${LABEL[x.p.sc] ? ` og innhold av ${LABEL[x.p.sc]}` : ''}`}\n${x.text}`).join('\n\n')}`;
+${batch.map((x, i) => `### ${i + 1}. ${x.p.n} – finn ${x.want === 'pp' ? 'protein' : x.want === 'pwo' ? 'pwo' : `dose${LABEL[x.p.sc] ? ` og innhold av ${LABEL[x.p.sc]}` : ''}`}\n${x.text}`).join('\n\n')}`;
 
 async function pageText(url) {
   try {
@@ -94,7 +100,7 @@ async function main() {
     if (!Array.isArray(ans)) break; // kvoten er trolig brukt opp: resten tas i neste skann
     batch.forEach((x, j) => {
       asked++;
-      const ok = acceptAnswer(x.want, ans.find((a) => a.nr === j + 1), x.text, x.p.sc);
+      const ok = acceptAnswer(x.want, ans.find((a) => a.nr === j + 1), x.text, x.p.sc, x.p);
       cache[x.p.u] = { ...(cache[x.p.u] || {}), ...(ok || {}), at, v: VERSION };
       if (ok) found++;
     });
@@ -102,7 +108,7 @@ async function main() {
   }
   const filled = applyEnrich(data.products, cache);
   fillFromOthers(data.products, { ai: true });
-  const total = data.products.filter((p) => p.ppFrom === 'ai' || p.ddFrom === 'ai' || p.atFrom === 'ai').length;
+  const total = data.products.filter((p) => p.ppFrom === 'ai' || p.ddFrom === 'ai' || p.atFrom === 'ai' || p.pwFrom === 'ai').length;
   // Feilsjekk til slutt, når alle tall er på plass
   const bad = checkProducts(data.products, await readJson('public/data/history.json'));
   for (const p of bad) console.log(`Sjekk: ${p.s} | ${p.n} | ${p.q}`);

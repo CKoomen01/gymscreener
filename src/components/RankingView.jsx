@@ -4,21 +4,24 @@ import { SHOPS, SHOP_IDS } from '../../core/shops.js';
 import { UNIT_LABEL, defaultUnit, bestUnit, unitsFor } from '../../core/pricing.js';
 import { rankRows, flavorIndex } from '../../core/rank.js';
 import { dayIndex, osloDate, MIN_DAYS_FOR_BADGE } from '../../core/history.js';
+import { saleTip } from '../../core/calendar.js';
 import { useStored } from '../settings.js';
 import { LIVE_TOP_N } from '../config.js';
 import ProductCard from './ProductCard.jsx';
 
-const QTY_LABEL = { kg: 'kg', kgProtein: 'kg rent protein', kgActive: 'kg kreatin', stk: 'stk', gProtein: 'g protein', doser: 'dagsdoser', gO3: 'g EPA+DHA', gMg: 'g magnesium', mgD: 'mg D-vitamin' };
+const QTY_LABEL = { kg: 'kg', kgProtein: 'kg rent protein', kgActive: 'kg kreatin', stk: 'stk', gProtein: 'g protein', doser: 'dagsdoser', fullDose: 'fulle doser', gO3: 'g EPA+DHA', gMg: 'g magnesium', mgD: 'mg D-vitamin' };
 const STRENGTH_NOTE = {
+  fullDose: 'En full dose er her 200 mg koffein, 6 g ren citrullin og 3,2 g beta-alanin. Gir en porsjon bare halvparten, koster den i praksis det dobbelte. Mer enn full dose gir ingen fordel, og varer under halv dose rangeres ikke. Koffeinfrie måles bare på citrullin og beta-alanin.',
+  kgProtein: 'Kjent fyll, som kollagen og glycin, er trukket fra. Pulver der mengden fyll er ukjent, står etter de andre.',
   gO3: 'Viser hva du betaler per gram EPA og DHA, som er det virksomme i omega-3. Svake kapsler ser billige ut per dag, men dyre her.',
   gMg: 'Viser hva du betaler per gram rent magnesium i pakken.',
   mgD: 'Viser hva du betaler per mg D-vitamin. Varer med mer enn 100 µg om dagen er over øvre trygge grense og står nederst.',
 };
 const GROUPS = [...FLAVOR_GROUPS.map(([n]) => n), 'Annen smak', 'Ikke oppgitt'];
 
-const DEFAULT = { cat: 'protein', subs: [], groups: [], flavor: '', shops: [], hideShort: false, showOut: false, q: '', unit: 'kgProtein', qty: '', sort: 'price', onlyCheap: false };
+const DEFAULT = { cat: 'protein', subs: [], groups: [], flavor: '', shops: [], hideShort: false, showOut: false, q: '', unit: 'kgProtein', qty: '', sort: 'price', onlyCheap: false, pure: false };
 
-export default function RankingView({ products, settings, promos, live, history }) {
+export default function RankingView({ products, settings, promos, live, history, calendar }) {
   const [f, setF] = useStored('filters-v1', DEFAULT);
   const [shown, setShown] = useState(40);
   const [openFilters, setOpenFilters] = useState(false); // bare på mobil
@@ -38,7 +41,7 @@ export default function RankingView({ products, settings, promos, live, history 
   const histDays = useMemo(() => (history ? dayIndex(history.start, osloDate()) + 1 : 0), [history]);
   const flavors = useMemo(() => flavorIndex(products, f.cat), [products, f.cat]);
   const withMetric = rows.filter((r) => r.metric !== null);
-  const active = [f.groups.length || f.flavor, f.qty, f.shops.length, f.subs.length, f.q, f.onlyCheap, f.hideShort, f.showOut].filter(Boolean).length;
+  const active = [f.groups.length || f.flavor, f.qty, f.shops.length, f.subs.length, f.q, f.onlyCheap, f.hideShort, f.showOut, f.cat === 'protein' && f.pure].filter(Boolean).length;
   const without = rows.length - withMetric.length;
 
   // Oppdater de øverste treffene live når filteret endres
@@ -172,6 +175,11 @@ export default function RankingView({ products, settings, promos, live, history 
           <label className="row-check">
             <input type="checkbox" checked={f.hideShort} onChange={() => set({ hideShort: !f.hideShort })} /> Skjul kort dato / outlet
           </label>
+          {f.cat === 'protein' && (
+            <label className="row-check">
+              <input type="checkbox" checked={!!f.pure} onChange={() => set({ pure: !f.pure })} /> Skjul pulver med fyll
+            </label>
+          )}
           <label className="row-check">
             <input type="checkbox" checked={f.showOut} onChange={() => set({ showOut: !f.showOut })} /> Vis også utsolgte smaker
           </label>
@@ -197,7 +205,7 @@ export default function RankingView({ products, settings, promos, live, history 
         </div>
         {without > 0 && (
           <p className="muted small">
-            {without} produkter mangler data for {UNIT_LABEL[unit]} ({f.cat === 'vitaminer' ? 'f.eks. ukjent døgndose eller innhold' : 'f.eks. ukjent proteininnhold eller vekt'}) og vises nederst.
+            {without} produkter mangler data for {UNIT_LABEL[unit]} ({f.cat === 'pwo' ? 'ukjent innhold, under halv dose eller bare ett virkestoff' : f.cat === 'vitaminer' ? 'f.eks. ukjent døgndose eller innhold' : 'f.eks. ukjent proteininnhold eller vekt'}) og vises nederst.
           </p>
         )}
         {rows.length === 0 && (
@@ -209,7 +217,7 @@ export default function RankingView({ products, settings, promos, live, history 
         )}
         <ol className="cards">
           {rows.slice(0, shown).map((r, i) => (
-            <ProductCard key={r.prod.k} rank={i + 1} row={r} unit={unit} qtyMode={!!filters.qty} live={live} ship={filters.ship} />
+            <ProductCard key={r.prod.k} rank={i + 1} row={r} unit={unit} qtyMode={!!filters.qty} live={live} ship={filters.ship} tip={i < 10 && !r.up.onSale ? saleTip(calendar?.shops.find((s) => s.shop === r.prod.s)) : null} />
           ))}
         </ol>
         {rows.length > shown && (

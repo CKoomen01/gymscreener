@@ -1,6 +1,7 @@
 // Samme produkt har samme innhold i alle butikker: fyll inn det én butikk mangler, fra en annen.
 // Strekkode/navn kobler hele varen (mk). Uten størrelsen kobles også ulike pakninger av samme vare.
 
+import { settlePwo } from './pwo.js';
 import { multiple, strengthInName } from './dosing.js';
 
 const base = (p) => {
@@ -58,9 +59,26 @@ export function settleStrength(products) {
   return n;
 }
 
+// Ingredienslisten er den samme i alle butikker: bruk den der en butikk ikke viser den
+export function settleProtein(products) {
+  const known = new Map();
+  for (const p of products) {
+    if (p.pf?.m) delete p.pf;
+    const k = p.c === 'protein' && !p.bd && base(p);
+    if (k && p.pf && !known.has(k)) known.set(k, p);
+  }
+  for (const p of products) {
+    const src = p.c === 'protein' && !p.bd && !p.pf && known.get(base(p));
+    // Fullverdig andel regnes i forhold til proteinprosenten, som kan være litt ulik
+    if (src) p.pf = { ...src.pf, m: 1, ...(src.pf.eff !== undefined && src.pp && p.pp ? { eff: Math.round((src.pf.eff / src.pp) * p.pp * 10) / 10 } : {}) };
+  }
+}
+
 // ai: ta også med AI-leste tall som kilde. Det som fylles inn, merkes da som AI-lest.
 export function fillFromOthers(products, { ai = false } = {}) {
   settleStrength(products);
+  settlePwo(products);
+  settleProtein(products);
   const from = ai ? 'ai' : 'match';
   const ok = (f) => !f || (ai && f === 'ai');
   const byKey = new Map();

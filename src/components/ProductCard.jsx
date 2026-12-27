@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { UNIT_LABEL, overSafeD } from '../../core/pricing.js';
 import { kr, krSmart, shopName, sizeLabel, linkFor, clock, shipText, totalText, deliveryText } from '../format.js';
+import { cover } from '../../core/pwo.js';
 import { HistoryBadge, HistoryDetails, SaleBadge } from './PriceHistory.jsx';
 import WatchButtons from './WatchButtons.jsx';
 
@@ -62,6 +63,32 @@ export function Breakdown({ row, qtyMode }) {
 }
 
 
+// «150 mg koffein · 1,7 g citrullin · 1,6 g beta-alanin per porsjon, 52 % av en full dose»
+function PwoLine({ prod }) {
+  const { pw } = prod;
+  const g = (mg) => `${fmtNum(mg / 1000)} g`;
+  const parts = [
+    pw.free ? 'koffeinfri' : pw.caf ? `${pw.caf} mg koffein` : null,
+    pw.cit === undefined ? 'citrullin ikke oppgitt' : pw.cit ? `${g(pw.cit)} citrullin` : 'uten citrullin',
+    pw.ba === undefined ? 'beta-alanin ikke oppgitt' : pw.ba ? `${g(pw.ba)} beta-alanin` : 'uten beta-alanin',
+  ].filter(Boolean);
+  const c = cover(pw);
+  return (
+    <>
+      <span title={prod.pwFrom === 'ai' ? 'Lest av AI fra produktsiden' : prod.pwFrom ? 'Hentet fra samme vare i en annen butikk' : undefined}>
+        {parts.join(', ')} per porsjon{prod.pwFrom === 'ai' ? ' (AI-lest)' : ''}
+      </span>
+      {pw.n && <span>{pw.n} porsjoner</span>}
+      {c !== null && <span>{Math.round(c * 100)} % av en full dose</span>}
+      {pw.caf > 300 && (
+        <span className="warn-text" title="EFSA regner opptil 200 mg koffein i én dose som trygt for friske voksne">
+          Mye koffein
+        </span>
+      )}
+    </>
+  );
+}
+
 const fmtNum = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
 // «2 kapsler», «1 tablett» ut fra pakningens enhet
 function unitWord(prod, n) {
@@ -73,7 +100,7 @@ function unitWord(prod, n) {
   return 'stk';
 }
 
-export default function ProductCard({ rank, row, unit, qtyMode, live, ship }) {
+export default function ProductCard({ rank, row, unit, qtyMode, live, ship, tip }) {
   const [open, setOpen] = useState(false);
   const { prod, v, up, matching, metric, order, qty } = row;
   const orig = prod.liveOf || prod.k;
@@ -99,6 +126,8 @@ export default function ProductCard({ rank, row, unit, qtyMode, live, ship }) {
               {String(prod.pp).replace('.', ',')} % protein{prod.ppFrom === 'ai' ? ' (AI-lest)' : ''}
             </span>
           )}
+          {prod.pw && <PwoLine prod={prod} />}
+          {prod.c === 'protein' && prod.pf?.leu && <span title="Aminosyren som starter muskelbyggingen. Myse har rundt 10 g, soya og ert rundt 8 g.">{fmtNum(prod.pf.leu)} g leucin per 100 g protein</span>}
           {prod.pu && (prod.c === 'barer' || prod.c === 'drikke') && <span>{String(prod.pu).replace('.', ',')} g protein/stk</span>}
           {prod.ag && prod.c === 'kreatin' && prod.sc !== 'monohydrat' && <span>{String(prod.ag).replace('.', ',')} g kreatin</span>}
           {prod.dd && <span>{prod.dd} dagsdoser{prod.ddFrom === 'ai' ? ' (AI-lest)' : ''}</span>}
@@ -135,6 +164,14 @@ export default function ProductCard({ rank, row, unit, qtyMode, live, ship }) {
               Sjekk prisen: {prod.q}
             </span>
           )}
+          {prod.c === 'protein' && prod.pf?.k && <span className="badge warn" title="Kollagen mangler viktige aminosyrer og bygger lite muskler">Mest kollagen, regnes ikke som fullverdig protein</span>}
+          {prod.c === 'protein' && prod.pf?.f && (
+            <span className="badge warn" title={prod.pf.big ? 'Står tidlig i ingredienslisten, men butikken oppgir ikke hvor mye' : 'Trukket fra i prisen per kg protein'}>
+              Tilsatt {prod.pf.f.join(', ')}
+              {prod.pf.big ? ', mengde ukjent' : prod.pf.eff !== undefined ? `, ${fmtNum(prod.pf.eff)} % fullverdig protein` : ''}
+            </span>
+          )}
+          {prod.c === 'protein' && prod.pf?.low && !prod.pf.k && <span className="badge warn">Lite leucin</span>}
           {prod.old && <span className="badge warn">Gammel pris</span>}
           {prod.bd && <span className="badge">Pakke med flere varer</span>}
           {order.importFee > 0 && <span className="badge short">Fra utlandet: toll og mva. er med i enhetsprisen</span>}
@@ -167,12 +204,13 @@ export default function ProductCard({ rank, row, unit, qtyMode, live, ship }) {
             {open ? 'Skjul prisdetaljer' : 'Prisdetaljer'}
           </button>
         </div>
+        {tip && <div className="small sale-tip">{shopName(prod.s)}: {tip}</div>}
         <WatchButtons prod={prod} price={v.p} />
       </div>
       <div className="price">
         <div className="metric">{metric !== null ? krSmart(metric) : '–'}</div>
         <div className="unit muted small">
-          {metric !== null ? `${UNIT_LABEL[unit]}${ship && !qtyMode ? ' med frakt' : ''}` : prod.bd ? 'kan ikke sammenlignes' : unit === 'mgD' && overSafeD(prod) ? 'over trygg dagsdose (100 µg)' : `mangler data for ${UNIT_LABEL[unit]}`}
+          {metric !== null ? `${UNIT_LABEL[unit]}${ship && !qtyMode ? ' med frakt' : ''}` : prod.bd ? 'kan ikke sammenlignes' : unit === 'fullDose' && cover(prod.pw) !== null ? 'for svak til å rangeres' : unit === 'mgD' && overSafeD(prod) ? 'over trygg dagsdose (100 µg)' : `mangler data for ${UNIT_LABEL[unit]}`}
           {metric !== null && qtyMode && order.shippingEstimated && <div className="warn-text">frakt er anslått</div>}
         </div>
         <div className="pkg">

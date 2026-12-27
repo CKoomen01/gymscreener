@@ -1,4 +1,5 @@
 import { flavorOk } from '../../core/rank.js';
+import { unclearProtein } from '../../core/protein.js';
 import { FLAVOR_GROUPS } from '../../core/normalize.js';
 
 // Smaksgrupper som kan velges for proteinpulver
@@ -11,7 +12,7 @@ export const PLAN_GROUPS = ['Trening', 'Vitaminer og mineraler', 'Annet'];
 export const PLAN_ITEMS = [
   g('kreatin', 'Kreatin', 'kreatin', [], 'kgActive', 0.005, '5 g om dagen', '5', 'Trening'),
   g('protein', 'Proteinpulver', 'protein', [], 'kgProtein', 0.03, '30 g protein om dagen', '30', 'Trening'),
-  g('pwo', 'Pre-workout', 'pwo', [], 'kg', 0.01, '10 g om dagen', '10', 'Trening'),
+  g('pwo', 'Pre-workout', 'pwo', [], 'fullDose', 1, '1 full dose om dagen', '1', 'Trening'),
   g('eaa', 'EAA', 'aminosyrer', ['eaa'], 'kg', 0.01, '10 g om dagen', '10', 'Trening'),
   g('bcaa', 'BCAA', 'aminosyrer', ['bcaa'], 'kg', 0.005, '5 g om dagen', '5', 'Trening'),
   g('betaalanin', 'Beta-alanin', 'aminosyrer', ['betaalanin'], 'kg', 0.003, '3 g om dagen', '3', 'Trening'),
@@ -40,7 +41,7 @@ export const strongEnough = (id, p) => {
 };
 export const DEFAULT_PICKS = ['kreatin', 'multi', 'omega3', 'd'];
 // Dagsdose i gram som kan endres (kreatin og protein)
-export const DEFAULT_DOSES = { kreatin: 5, protein: 30, pwo: 10, eaa: 10, bcaa: 5, betaalanin: 3, citrullin: 6, glutamin: 5, gainer: 100 };
+export const DEFAULT_DOSES = { kreatin: 5, protein: 30, eaa: 10, bcaa: 5, betaalanin: 3, citrullin: 6, glutamin: 5, gainer: 100 };
 export const doseOf = (i, doses) => (i.id in DEFAULT_DOSES ? Number(doses?.[i.id]) || DEFAULT_DOSES[i.id] : null);
 
 // flavors: smaksgrupper for proteinpulver (tom = alle smaker)
@@ -50,6 +51,6 @@ export function needsFor(picked, doses, flavors = []) {
     label: i.label,
     unit: i.unit,
     perDay: doseOf(i, doses) ? doseOf(i, doses) / 1000 : i.perDay,
-    filter: (p, v) => p.c === i.cat && (!i.subs.length || i.subs.includes(p.sc)) && !p.sd && !p.q && strongEnough(i.id, p) && !(i.cat === 'vitaminer' && p.tg) && (i.id !== 'protein' || !flavors.length || !v || flavorOk(v, { groups: flavors })),
+    filter: (p, v) => p.c === i.cat && (!i.subs.length || i.subs.includes(p.sc)) && !p.sd && !p.q && !unclearProtein(p) && strongEnough(i.id, p) && !(i.cat === 'vitaminer' && p.tg) && (i.id !== 'protein' || !flavors.length || !v || flavorOk(v, { groups: flavors })),
   }));
 }

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { CATEGORIES, SUBCATEGORIES, FLAVOR_GROUPS } from '../../core/normalize.js';
+import { unclearProtein } from '../../core/protein.js';
 import { optimizeCart, defaultUnit, planPeriods, DAILY, UNKNOWN_SHIPPING } from '../../core/pricing.js';
 import { flavorOk, textOk } from '../../core/rank.js';
 import { isWanted } from '../cart.js';
@@ -9,7 +10,7 @@ import { kr, shopName, sizeLabel, linkFor, shipText, totalText, deliveryText } f
 const UNIT_OPTS = {
   protein: [['kgProtein', 'kg rent protein'], ['kg', 'kg pulver']],
   kreatin: [['kgActive', 'kg kreatin'], ['kg', 'kg produkt']],
-  pwo: [['kg', 'kg']],
+  pwo: [['fullDose', 'fulle doser'], ['kg', 'kg']],
   aminosyrer: [['kg', 'kg']],
   gainer: [['kg', 'kg']],
   karbo: [['kg', 'kg']],
@@ -22,7 +23,7 @@ let nextId = Date.now();
 
 // Dagsbehov vises i gram for kg-enheter, ellers som antall
 const KG_UNITS = ['kg', 'kgProtein', 'kgActive'];
-const PER_DAY_LABEL = { kg: 'g per dag', kgProtein: 'g protein per dag', kgActive: 'g kreatin per dag', stk: 'stk per dag', doser: 'dagsdoser per dag' };
+const PER_DAY_LABEL = { kg: 'g per dag', kgProtein: 'g protein per dag', kgActive: 'g kreatin per dag', stk: 'stk per dag', doser: 'dagsdoser per dag', fullDose: 'fulle doser per dag' };
 function defaultPerDay(cat, unit) {
   const d = DAILY[cat];
   const v = d && d.unit === unit ? d.perDay : KG_UNITS.includes(unit) ? 0.01 : 1;
@@ -38,7 +39,7 @@ const perDayOf = (n) => {
 const days = (n) => `${Math.round(n)} dager`;
 
 function newNeed(cat = 'protein') {
-  return { id: nextId++, cat, subs: [], groups: [], q: '', amount: cat === 'barer' || cat === 'drikke' ? 12 : cat === 'vitaminer' ? 90 : 1, unit: defaultUnit(cat), allowShort: false };
+  return { id: nextId++, cat, subs: [], groups: [], q: '', amount: cat === 'barer' || cat === 'drikke' ? 12 : cat === 'vitaminer' ? 90 : cat === 'pwo' ? 30 : 1, unit: defaultUnit(cat), allowShort: false };
 }
 
 
@@ -69,7 +70,7 @@ export default function CartView({ products, settings, promos, live }) {
   const matches = (n) => (p, v) =>
     n.k
       ? isWanted({ ...n, mk: n.mk && (mkOf.get(n.k) || n.mk) }, p) && flavorOk(v, { groups: n.groups }) && (n.allowShort || !p.sd)
-      : !p.q && p.c === n.cat && (!n.subs.length || n.subs.includes(p.sc)) && textOk(p, n.q) && flavorOk(v, { groups: n.groups }) && (n.allowShort || !p.sd);
+      : !p.q && !(n.unit === 'kgProtein' && unclearProtein(p)) && p.c === n.cat && (!n.subs.length || n.subs.includes(p.sc)) && textOk(p, n.q) && flavorOk(v, { groups: n.groups }) && (n.allowShort || !p.sd);
   const plan = useMemo(() => {
     if (!run || mode !== 'period') return null;
     const ns = needs

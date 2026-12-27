@@ -1,6 +1,8 @@
 // Gjør rådata fra skraperne om til sammenlignbare produkter:
 // kategori, nettovekt, proteininnhold, aktiv mengde (kreatin), dagsdoser, smaksgrupper og matchnøkkel.
 import { dosing, targetGroup } from './dosing.js';
+import { readPwo } from './pwo.js';
+import { proteinQuality } from './protein.js';
 
 export const CATEGORIES = {
   protein: { label: 'Proteinpulver', unit: 'kg' },
@@ -452,6 +454,8 @@ export function normalize(raw) {
     // Vitaminer: døgndose og innhold per dag fra produktteksten (core/dosing.js), ellers den gamle enkle regelen
     const dose = cls.cat === 'vitaminer' ? dosing(raw, cnt?.count, sub, { g: grams, ml: parseVolume(raw.name) }) : null;
     const dd = cls.cat === 'vitaminer' ? dose.dd || dailyDoses(raw, cnt?.count) : null;
+    const pw = cls.cat === 'pwo' ? readPwo(raw, { g: grams, cnt: cnt?.count, unit: cnt?.unit }) : null;
+    const pf = cls.cat === 'protein' ? proteinQuality(raw, pp, sub) : null;
     const nameFlavor = FLAVORED.has(cls.cat) ? flavorFromName(raw.name) : null;
     const v = vars.map((x) => {
       const f = x.flavor || nameFlavor;
@@ -488,6 +492,8 @@ export function normalize(raw) {
       upd: dose?.upd || null,
       ad: dose?.ad || null,
       ...(dose?.at ? { at: dose.at } : {}),
+      ...(pw ? { pw } : {}),
+      ...(pf ? { pf } : {}),
       tg: cls.cat === 'vitaminer' ? targetGroup(raw.name) : null,
       sd: raw.shortDate || v.some((x) => x.x) ? 1 : 0,
       pr: raw.promoText || null,

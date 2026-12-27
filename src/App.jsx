@@ -13,6 +13,10 @@ import ShopsView from './components/ShopsView.jsx';
 import FrontPage from './components/FrontPage.jsx';
 import PeriodView from './components/PeriodView.jsx';
 import SearchView from './components/SearchView.jsx';
+import StockView from './components/StockView.jsx';
+import SaleCalendar from './components/SaleCalendar.jsx';
+import { saleCalendar } from '../core/calendar.js';
+import { isStock } from './stock.js';
 import WatchView from './components/WatchView.jsx';
 import { WatchContext } from './watches.js';
 import { deadShops, staleShops } from '../core/health.js';
@@ -26,6 +30,8 @@ const TABS = [
   ['produkt', 'Samme produkt'],
   ['utvikling', 'Prisutvikling'],
   ['handlekurv', 'Handlekurv'],
+  ['hjemme', 'Hjemme'],
+  ['salg', 'Salg'],
   ['varsler', 'Varsler'],
   ['butikker', 'Butikker'],
 ];
@@ -91,6 +97,12 @@ export default function App() {
     proxyHealthy(proxy).then(setProxyOk);
   }, [proxy]);
 
+  // På mobil ruller fanelinjen sidelengs: hold den valgte fanen synlig
+  useEffect(() => {
+    const el = document.querySelector('.tabs button.active');
+    if (el) el.parentElement.scrollLeft = el.offsetLeft - (el.parentElement.clientWidth - el.offsetWidth) / 2;
+  }, [tab]);
+
   const promos = useMemo(() => Object.fromEntries(Object.entries(data?.shops || {}).map(([id, s]) => [id, s.promos])), [data]);
 
   // Slår sammen full skann med live-oppdaterte produkter
@@ -106,7 +118,16 @@ export default function App() {
     return stale.size ? out.map((p) => (stale.has(p.s) && !(p.live && !p.liveFailed) ? { ...p, old: 1 } : p)) : out;
   }, [all, live, stale]);
   const fresh = useMemo(() => products.filter((p) => !p.old), [products]);
-  const hits = useMemo(() => (watchList.length ? watchList.filter((w) => evaluate(w, fresh, history).hit).length : 0), [watchList, fresh, history]);
+  const hits = useMemo(() => {
+    const on = watchList.filter((w) => evaluate(w, fresh, history).hit);
+    const hjemme = on.filter(isStock).length;
+    return { hjemme, varsler: on.length - hjemme };
+  }, [watchList, fresh, history]);
+  // Når butikkene pleier å ha salg, ut fra prisloggen
+  const calendar = useMemo(() => {
+    const c = saleCalendar(history);
+    return c && { ...c, shops: c.shops.filter((s) => SHOPS[s.shop] && !dead.has(s.shop)) };
+  }, [history, dead]);
 
   const liveRef = useRef(live);
   liveRef.current = live;
@@ -173,7 +194,7 @@ export default function App() {
         {TABS.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
             {label}
-            {id === 'varsler' && hits > 0 && <span className="tab-count">{hits}</span>}
+            {hits[id] > 0 && <span className="tab-count">{hits[id]}</span>}
           </button>
         ))}
       </nav>
@@ -198,10 +219,12 @@ export default function App() {
         {!data && !error && <div className="notice">Laster priser…</div>}
         {data && !(q.length > 1) && tab === 'forside' && <FrontPage products={fresh} settings={settings} promos={promos} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
         {data && !(q.length > 1) && tab === 'periode' && <PeriodView products={fresh} settings={settings} promos={promos} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
-        {data && !(q.length > 1) && tab === 'rangering' && <RankingView products={products} settings={settings} promos={promos} live={liveInfo} history={history} />}
+        {data && !(q.length > 1) && tab === 'rangering' && <RankingView calendar={calendar} products={products} settings={settings} promos={promos} live={liveInfo} history={history} />}
         {data && !(q.length > 1) && tab === 'produkt' && <SameProductView products={products} settings={settings} promos={promos} live={liveInfo} history={history} />}
         {data && !(q.length > 1) && tab === 'utvikling' && <AnalysisView products={all} history={history} />}
         {data && !(q.length > 1) && tab === 'handlekurv' && <CartView products={fresh} settings={settings} promos={promos} live={liveInfo} />}
+        {data && !(q.length > 1) && tab === 'hjemme' && <StockView products={fresh} settings={settings} promos={promos} calendar={calendar} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
+        {data && !(q.length > 1) && tab === 'salg' && (calendar ? <SaleCalendar calendar={calendar} /> : <div className="notice">Laster prishistorikk …</div>)}
         {data && !(q.length > 1) && tab === 'varsler' && <WatchView products={fresh} history={history} goTo={(t) => { setTab(t); window.scrollTo(0, 0); }} />}
         {data && !(q.length > 1) && tab === 'butikker' && <ShopsView data={data} settings={settings} setSettings={setSettings} openSetup={() => setShowSetup(true)} />}
       </main>

@@ -1,6 +1,7 @@
 // Rangering per kategori. Rent funksjonelt, slik at det kan testes uten nettleser.
 import { unitPrice, orderTotal, amountPerPackage, packagesFor, isSample } from './pricing.js';
 import { SHOPS } from './shops.js';
+import { unclearProtein } from './protein.js';
 import { priceStats, seriesKey } from './history.js';
 
 export function flavorOk(v, f) {
@@ -36,6 +37,7 @@ export function rankRows(products, f, settings, promos, history) {
     if (f.shops?.length && !f.shops.includes(prod.s)) continue;
     if (f.hideShort && prod.sd) continue;
     if (!textOk(prod, f.q)) continue;
+    if (f.pure && unclearProtein(prod)) continue;
     if (f.minG && (!prod.g || prod.g < f.minG)) continue;
     if (f.maxG && (!prod.g || prod.g > f.maxG)) continue;
     const vs = prod.v.filter((v) => (f.showOut || v.st) && flavorOk(v, f));
@@ -63,7 +65,8 @@ export function rankRows(products, f, settings, promos, history) {
   const out = mergeSame(rows);
   // Varer med gamle priser (butikken har ikke svart på over to døgn) står etter de ferske
   // Varer feilsjekken har stoppet (p.q), står helt nederst
-  const old = (r) => (r.prod.q ? 2 : r.prod.old ? 1 : 0);
+  // Pulver med ukjent mengde fyll kan ikke regnes om, og står etter de rene når prisen gjelder protein
+  const old = (r) => (r.prod.q ? 3 : r.prod.old ? 2 : f.unit === 'kgProtein' && unclearProtein(r.prod) ? 1 : 0);
   if (f.sort === 'hist') {
     // Mest under egen snittpris først; varer uten nok historikk sist
     const score = (r) => (r.stats && r.stats.days >= 2 ? r.stats.vsMean : Infinity);

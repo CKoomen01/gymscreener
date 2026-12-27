@@ -1,5 +1,6 @@
 // Egne varsler: målpris, laveste pris hittil og påfyll. Brukes både på nettsiden («Mine varsler»)
 // og i scripts/watch.mjs, som sender e-post etter hvert skann.
+import { unclearProtein } from './protein.js';
 import { perUnit, landedPrice, isSample, defaultUnit, DAILY, amountPerPackage } from './pricing.js';
 import { priceStats, seriesKey, osloDate, dayIndex } from './history.js';
 
@@ -26,6 +27,7 @@ export function bestFor(w, products) {
   const mk = w.k ? products.find((p) => p.k === w.k || p.liveOf === w.k)?.mk : null;
   let best = null;
   for (const prod of products) {
+    if (!w.k && unclearProtein(prod)) continue;
     if (prod.old || prod.q || !matchesWatch(w, prod, mk)) continue;
     for (const v of prod.v) {
       if (!v.st || !(v.p > 0)) continue;
@@ -84,7 +86,8 @@ export function dueAlerts(watches, products, history, state = {}, today = osloDa
 // Dagen pakken er tom, ut fra mengde og dagsforbruk (i kategoriens enhet, se DAILY)
 export function refillEnd(prod, qty, perDay, from = osloDate()) {
   const unit = DAILY[prod.c]?.unit || defaultUnit(prod.c);
-  const a = amountPerPackage(prod, unit) ?? null;
+  // Én porsjon PWO om dagen når innholdet er for svakt eller ukjent til å regnes i fulle doser
+  const a = prod.c === 'pwo' && prod.pw?.n ? prod.pw.n : amountPerPackage(prod, unit) ?? null;
   if (!a || !(perDay > 0) || !(qty > 0)) return null;
   return new Date(Date.parse(from) + Math.floor((a * qty) / perDay) * DAY).toISOString().slice(0, 10);
 }

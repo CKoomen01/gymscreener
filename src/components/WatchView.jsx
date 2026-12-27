@@ -2,10 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { CATEGORIES, SUBCATEGORIES } from '../../core/normalize.js';
 import { unitsFor, bestUnit, UNIT_LABEL, defaultUnit } from '../../core/pricing.js';
 import { evaluate, MIN_DAYS_LOWEST } from '../../core/watch.js';
-import { osloDate } from '../../core/history.js';
 import { newId, useWatches, watchCode } from '../watches.js';
 import { kr, krSmart, linkFor, shopName } from '../format.js';
-import { addDays } from './WatchButtons.jsx';
+import { isStock } from '../stock.js';
 
 const SECRETS_URL = 'https://github.com/CKoomen01/gymscreener/settings/secrets/actions';
 const unitText = (u) => (u === 'pakke' ? 'kr per pakke' : UNIT_LABEL[u]);
@@ -28,13 +27,14 @@ function status(w, r) {
 }
 
 export default function WatchView({ products, history, goTo }) {
-  const { list, add, remove, update } = useWatches();
+  const { list, add, remove } = useWatches();
+  const home = list.filter(isStock).length;
   const [cat, setCat] = useState('kreatin');
   const [sub, setSub] = useState('');
   const [unit, setUnit] = useState(defaultUnit('kreatin'));
   const [max, setMax] = useState('');
   const [copied, setCopied] = useState(false);
-  const rows = useMemo(() => list.map((w) => ({ w, r: evaluate(w, products, history) })), [list, products, history]);
+  const rows = useMemo(() => list.filter((w) => !isStock(w)).map((w) => ({ w, r: evaluate(w, products, history) })), [list, products, history]);
   const now = useMemo(() => evaluate({ t: 'maal', c: cat, sc: sub ? [sub] : [], u: unit, max: 0 }, products, null).best, [cat, sub, unit, products]);
   const val = Number(String(max).replace(',', '.'));
   const code = watchCode(list);
@@ -94,8 +94,17 @@ export default function WatchView({ products, history, goTo }) {
         </p>
       </section>
 
-      <h2>Mine varsler ({list.length})</h2>
-      {!list.length && <p className="notice">Du har ingen varsler ennå.</p>}
+      <h2>Mine varsler ({rows.length})</h2>
+      {!rows.length && <p className="notice">Du har ingen varsler ennå.</p>}
+      {home > 0 && (
+        <p className="small">
+          I tillegg gir {home} {home === 1 ? 'vare' : 'varer'} under{' '}
+          <button className="link" onClick={() => goTo('hjemme')}>
+            Hjemme
+          </button>{' '}
+          varsel når de snart er tomme.
+        </p>
+      )}
       <ul className="watch-list">
         {rows.map(({ w, r }) => (
           <li key={w.id} className={r.hit ? 'hit' : ''}>
@@ -115,11 +124,6 @@ export default function WatchView({ products, history, goTo }) {
               )}
             </div>
             <div className="watch-actions">
-              {w.t === 'paafyll' && (
-                <button className="ghost" onClick={() => update(w.id, { end: addDays(r.left > 0 ? w.end : osloDate(), w.d || 30) })}>
-                  Kjøpt ny
-                </button>
-              )}
               <button className="link danger" onClick={() => remove(w.id)}>
                 Slett
               </button>

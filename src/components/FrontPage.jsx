@@ -9,7 +9,7 @@ import { PLAN_ITEMS, DEFAULT_PICKS, DEFAULT_DOSES, needsFor } from './planItems.
 const BASE = import.meta.env.BASE_URL;
 
 // Enhet som forsiden rangerer hver kategori på
-const CAT_UNIT = { protein: 'kgProtein', kreatin: 'kgActive', pwo: 'kg', aminosyrer: 'kg', gainer: 'kg', karbo: 'kg', barer: 'stk', drikke: 'stk', vitaminer: 'doser' };
+const CAT_UNIT = { protein: 'kgProtein', kreatin: 'kgActive', pwo: 'fullDose', aminosyrer: 'kg', gainer: 'kg', karbo: 'kg', barer: 'stk', drikke: 'stk', vitaminer: 'doser' };
 
 
 

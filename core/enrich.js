@@ -4,6 +4,7 @@
 // Butikker som i robots.txt sier nei til at innholdet brukes i AI, eller som sperrer AI-roboter
 export const NO_AI = new Set(['xxl', 'sportylab']);
 import { nameConflict, perUnitFrom } from './dosing.js';
+import { acceptPwo, isKnown, readPwo } from './pwo.js';
 
 const RETRY_DAYS = 30;
 // Økes når AI-en spørres om mer enn før, så varer den ikke fant svar på, prøves på nytt
@@ -17,6 +18,8 @@ const inside = (v, [lo, hi]) => v >= lo && v <= hi;
 export function needsEnrich(p) {
   if (p.bd || NO_AI.has(p.s) || !p.u) return null;
   if ((p.c === 'protein' || p.c === 'gainer') && !p.pp) return 'pp';
+  // Koffeintabletter og enkeltstoffer i kapsler er ikke en PWO med dose å regne på
+  if (p.c === 'pwo' && !isKnown(p.pw) && !(p.cnt && /kaps|tab/.test(p.cu || ''))) return 'pwo';
   if (p.c === 'vitaminer' && (!p.dd || (STRENGTH[p.sc] && !p.at?.[STRENGTH[p.sc]]))) return 'dose';
   return null;
 }
@@ -27,13 +30,13 @@ export function pickTodo(products, cache, { max = 160, now = Date.now(), skipSho
   const seen = new Set();
   // Protein først, så varene som sammenlignes på styrke, så resten. Samme vare i to butikker leses én gang.
   const inStock = (p) => p.v?.some((v) => v.st) !== false;
-  for (const want of ['pp', 'styrke', 'dose']) {
+  for (const want of ['pp', 'pwo', 'styrke', 'dose']) {
     for (const p of products) {
       const need = needsEnrich(p);
       const kind = need === 'dose' && STRENGTH[p.sc] ? 'styrke' : need;
       if (skipShops.has(p.s) || seen.has(p.u) || (p.mk && seen.has(p.mk)) || kind !== want || !inStock(p)) continue;
       const c = cache[p.u];
-      if (c && now - Date.parse(c.at) < RETRY_DAYS * 86400000 && (need === 'pp' || c.v === VERSION)) continue;
+      if (c && now - Date.parse(c.at) < RETRY_DAYS * 86400000 && (need !== 'dose' || c.v === VERSION)) continue;
       seen.add(p.u);
       if (p.mk) seen.add(p.mk);
       (byShop.get(p.s) || byShop.set(p.s, []).get(p.s)).push({ p, want: need });
@@ -53,7 +56,18 @@ const words = { 1: 'en|ett|én|one', 2: 'to|two', 3: 'tre|three', 4: 'fire|four'
 const hasNum = (q, n) => new RegExp(`(?<![\\d.])${String(n).replace('.', '\\.')}(?:\\.0+)?(?!\\d|\\.\\d)`).test(q) || (words[n] && new RegExp(`(?<![a-zæøå])(?:${words[n]})(?![a-zæøå])`).test(q));
 
 // answer: { proteinPer100g, proteinPerServing, servingGrams, unitsPerDay, quote, unitsInPack, packQuote, amount, amountPer, amountQuote }
-export function acceptAnswer(want, answer, pageText, sub) {
+export function acceptAnswer(want, answer, pageText, sub, p) {
+  if (want === 'pwo') {
+    // Siden leses med de samme reglene som skannet først. AI-en fyller bare hullene.
+    const own = readPwo({ name: p?.n, text: pageText }, { g: p?.g, cnt: p?.cnt, unit: p?.cu });
+    if (isKnown(own)) return { pw: own };
+    const ai = acceptPwo(answer, pageText, p);
+    if (!ai) return null;
+    // Er de uenige om et tall, gjelder de trolig ulike porsjonsstørrelser. Da kan de ikke slås sammen.
+    if (own && ['n', 'caf', 'cit', 'ba'].some((k) => own[k] !== undefined && ai[k] !== undefined && Math.abs(own[k] - ai[k]) > 0.1 * Math.max(own[k], ai[k]))) return null;
+    const pw = { ...ai, ...(own || {}) };
+    return isKnown(pw) ? { pw } : null;
+  }
   if (!answer) return null;
   if (want === 'pp') {
     const q = norm(answer.quote);
@@ -109,6 +123,10 @@ export function applyEnrich(products, cache) {
       p.pp = c.pp;
       p.ppFrom = 'ai';
       n++;
+    } else if (want === 'pwo' && c.pw) {
+      p.pw = c.pw;
+      p.pwFrom = 'ai';
+      n++;
     } else if (want === 'dose') {
       let hit = false;
       if (!p.cnt && !p.g && c.cnt) {
@@ -143,8 +161,9 @@ export function applyEnrich(products, cache) {
 // Bare delene av siden som handler om innhold og dosering, så spørsmålet til AI-en blir kort
 export function relevantText(text, want) {
   const re = want === 'pp' ? /protein|næringsinn|per 100|pr\.? 100/gi : /dagsdose|døgndose|dosering|daglig|per dag|om dagen|anbefal|bruk:|serving|innhold|\bEPA\b|\bDHA\b|\d+ ?(?:kapsler|tabletter|caps|tabs|stk)/gi;
+  const pwo = /[ck]offein|caffeine|c[iy]trul|beta[\s-]?alanin|porsjon|serving|scoop|måleskje|innhold/gi;
   const spans = [];
-  for (const m of text.matchAll(re)) {
+  for (const m of text.matchAll(want === 'pwo' ? pwo : re)) {
     const a = Math.max(0, m.index - 250);
     const b = Math.min(text.length, m.index + 450);
     const last = spans[spans.length - 1];

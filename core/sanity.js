@@ -27,7 +27,9 @@ export function checkProducts(products, history) {
       if (p.at) delete p.at[key];
       if (p.ad) delete p.ad[key];
     }
-    const unit = defaultUnit(p.c);
+    const unit = p.c === 'pwo' ? 'kg' : defaultUnit(p.c);
+    // Under 3 kr per full dose er innholdet eller antall porsjoner lest feil
+    if (p.pw && perUnit(low, p, 'fullDose') !== null && perUnit(low, p, 'fullDose') < 3) delete p.pw;
     const m = perUnit(low, p, unit);
     let why = null;
     if (m !== null && m < FLOOR[p.c]) why = 'Prisen per enhet er usannsynlig lav. Vekten eller antallet kan være lest feil.';

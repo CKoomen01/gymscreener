@@ -3,11 +3,11 @@ import { DAILY } from '../../core/pricing.js';
 import { refillEnd } from '../../core/watch.js';
 import { osloDate } from '../../core/history.js';
 import { newId, useWatches } from '../watches.js';
+import { addDays, planIdFor } from '../stock.js';
 import { addToCart } from '../cart.js';
 import { kr, shopName } from '../format.js';
 
 const DAY = 86400000;
-export const addDays = (date, n) => new Date(Date.parse(date) + n * DAY).toISOString().slice(0, 10);
 const daysFor = (prod, qty) => {
   const end = refillEnd(prod, qty, DAILY[prod.c]?.perDay || 1);
   return end ? Math.max(1, Math.round((Date.parse(end) - Date.parse(osloDate())) / DAY)) : 30;
@@ -59,7 +59,7 @@ export default function WatchButtons({ prod, price }) {
         Jeg kjøpte denne
       </button>
       </>}
-      {mine.length > 0 && <span className="muted"> · i «Mine varsler»</span>}
+      {mine.length > 0 && <span className="muted"> · {mine.some((x) => x.t === 'paafyll') ? 'i «Hjemme»' : 'i «Varsler»'}</span>}
       {form === 'folg' && (
         <div className="watch-form">
           <label>
@@ -92,10 +92,10 @@ export default function WatchButtons({ prod, price }) {
             varer i
             <input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} /> dager
           </label>
-          <button className="ghost" disabled={!(num(days) > 0)} onClick={() => add({ t: 'paafyll', d: Math.round(num(days)), end: addDays(osloDate(), Math.round(num(days))) })}>
+          <button className="ghost" disabled={!(num(days) > 0)} onClick={() => add({ t: 'paafyll', sc: prod.sc ? [prod.sc] : [], p: planIdFor(prod) || undefined, qty: Math.max(1, Math.round(num(qty) || 1)), d: Math.round(num(days)), end: addDays(osloDate(), Math.round(num(days))) })}>
             Lagre kjøpet
           </button>
-          <span className="muted">Antall dager er et forslag ut fra vanlig dagsbruk. Rett det hvis du bruker mer eller mindre.</span>
+          <span className="muted">Antall dager er et forslag ut fra vanlig dagsbruk. Rett det hvis du bruker mer eller mindre. Varen legges i «Hjemme».</span>
         </div>
       )}
     </div>
