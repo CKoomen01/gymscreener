@@ -1,7 +1,7 @@
 // Priser en agent har lest fra listesidene til en butikk som avviser skannet fra GitHub (Tights.no).
 // Agenten blar i nettleseren på brukerens PC én gang om dagen. Se docs/tights-agent.md.
 
-import { matchKey } from './normalize.js';
+import { classify } from './normalize.js';
 
 export const MAX_AGE_H = 36; // eldre avlesninger regnes ikke som ferske
 export const START_PATHS = ['/kategori/kosttilskudd/', '/kategori/sunnhet-helse/', '/kategori/smartmat/proteinbarer/', '/kategori/drikkevarer/proteindrikke/'];
@@ -46,9 +46,12 @@ export const isFresh = (data, now = Date.now()) => {
 export function applyPrices(shop, prev, data, normalize) {
   const byId = new Map(data.items.map((r) => [r.id, r]));
   const known = new Set();
-  // Varer lagret før koblingsnøkkelen fikk kategori foran, må få ny nøkkel for å kobles med andre butikker
-  const rekey = (p) => (/^[a-z]+:/.test(p.mk || '') ? p : { ...p, mk: `${p.c}:${matchKey(p.b, p.n, p.v.map((v) => v.f), p.g, p.g ? null : p.cnt)}${p.g || p.cnt ? '' : `?${p.k}`}` });
-  const out = prev.map(rekey).map((p) => {
+  // Butikkens kategori er ikke med i avlesningen, så navnet avgjør når det er tydelig («Magnesium», «Gel»)
+  const recat = (p) => {
+    const c = classify({ name: p.n, brand: p.b });
+    return c && c.cat !== p.c ? { ...p, c: c.cat, sc: c.sub } : p;
+  };
+  const out = prev.map(recat).map((p) => {
     const id = p.k.split(':')[1];
     known.add(id);
     const r = byId.get(id);

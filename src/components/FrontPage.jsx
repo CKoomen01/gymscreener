@@ -39,7 +39,7 @@ export default function FrontPage({ products, settings, promos, history, goTo })
     for (const cat of Object.keys(CATEGORIES)) {
       const rows = rankRows(products, { cat, subs: CAT_SUBS[cat] || [], groups: [], shops: [], hideShort: true, unit: CAT_UNIT[cat], qty: 0, sort: 'price', ship: true }, settings, promos, history);
       // Smaksprøver og feilkategoriserte varer (mel) hører ikke hjemme på forsiden
-      const real = (r) => r.metric !== null && !NOT_REAL.test(r.prod.n) && (CAT_UNIT[cat].startsWith('kg') ? (r.prod.g || 0) >= 250 : true);
+      const real = (r) => r.metric !== null && !r.prod.q && !NOT_REAL.test(r.prod.n) && (CAT_UNIT[cat].startsWith('kg') ? (r.prod.g || 0) >= 250 : true);
       const top = rows.find(real);
       if (top) shelf.push({ cat, row: top, count: rows.length });
       for (const r of rows) if (real(r) && r.stats?.days >= 7 && r.stats.vsMean <= -0.15 && r.stats.vsMean >= -0.7 && r.v.st) deals.push({ cat, row: r });

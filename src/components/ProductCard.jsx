@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { UNIT_LABEL } from '../../core/pricing.js';
-import { kr, krSmart, shopName, sizeLabel, linkFor, clock, shipText, totalText } from '../format.js';
+import { UNIT_LABEL, overSafeD } from '../../core/pricing.js';
+import { kr, krSmart, shopName, sizeLabel, linkFor, clock, shipText, totalText, deliveryText } from '../format.js';
 import { HistoryBadge, HistoryDetails, SaleBadge } from './PriceHistory.jsx';
 import WatchButtons from './WatchButtons.jsx';
 
@@ -78,6 +78,7 @@ export default function ProductCard({ rank, row, unit, qtyMode, live, ship }) {
   const { prod, v, up, matching, metric, order, qty } = row;
   const orig = prod.liveOf || prod.k;
   const busy = live?.busy?.has(orig);
+  const aiAt = prod.atFrom === 'ai' ? ' (AI-lest)' : '';
   const others = matching.filter((x) => x !== v && x.f);
   return (
     <li className={`card ${v.st ? '' : 'out'}`}>
@@ -102,13 +103,14 @@ export default function ProductCard({ rank, row, unit, qtyMode, live, ship }) {
           {prod.ag && prod.c === 'kreatin' && prod.sc !== 'monohydrat' && <span>{String(prod.ag).replace('.', ',')} g kreatin</span>}
           {prod.dd && <span>{prod.dd} dagsdoser{prod.ddFrom === 'ai' ? ' (AI-lest)' : ''}</span>}
           {prod.upd && <span>{prod.upd} {unitWord(prod, prod.upd)}/dag</span>}
-          {prod.ad?.o3 && <span>{fmtNum(prod.ad.o3)} mg EPA+DHA/dag</span>}
+          {prod.ad?.o3 ? <span>{fmtNum(prod.ad.o3)} mg EPA+DHA/dag{aiAt}</span> : prod.at?.o3 && prod.cnt ? <span>{fmtNum(prod.at.o3 / prod.cnt)} mg EPA+DHA/{unitWord(prod, 1)}{aiAt}</span> : null}
           {prod.ad?.d && (
             <span className={prod.ad.d > 100 ? 'warn-text' : undefined} title={prod.ad.d > 100 ? 'Over øvre trygge grense for voksne (100 µg per dag)' : undefined}>
               {fmtNum(prod.ad.d)} µg D-vitamin/dag
             </span>
           )}
-          {prod.ad?.mg && <span>{fmtNum(prod.ad.mg)} mg magnesium/dag</span>}
+          {prod.ad?.mg ? <span>{fmtNum(prod.ad.mg)} mg magnesium/dag{prod.sc === 'magnesium' ? aiAt : ''}</span> : prod.at?.mg && prod.cnt ? <span>{fmtNum(prod.at.mg / prod.cnt)} mg magnesium/{unitWord(prod, 1)}{aiAt}</span> : null}
+          {!prod.ad?.d && prod.at?.d && prod.cnt ? <span className={overSafeD(prod) ? 'warn-text' : undefined} title={overSafeD(prod) ? 'Over øvre trygge grense for voksne (100 µg per dag)' : undefined}>{fmtNum(prod.at.d / prod.cnt)} µg D-vitamin/{unitWord(prod, 1)}{aiAt}</span> : null}
           {prod.tg && <span className="badge">For {prod.tg}</span>}
         </div>
         <div className="flavor">
@@ -128,6 +130,11 @@ export default function ProductCard({ rank, row, unit, qtyMode, live, ship }) {
           )}
         </div>
         <div className="badges">
+          {prod.q && (
+            <span className="badge warn" title={prod.q}>
+              Sjekk prisen: {prod.q}
+            </span>
+          )}
           {prod.old && <span className="badge warn">Gammel pris</span>}
           {prod.bd && <span className="badge">Pakke med flere varer</span>}
           {order.importFee > 0 && <span className="badge short">Fra utlandet: toll og mva. er med i enhetsprisen</span>}
@@ -154,6 +161,7 @@ export default function ProductCard({ rank, row, unit, qtyMode, live, ship }) {
         )}
         <div className="ship muted small">
           {order.freeShippingAt ? (order.missingForFree > 0 ? `Gratis frakt fra ${kr(order.freeShippingAt)} (mangler ${kr(order.missingForFree)})` : 'Gratis frakt') : 'Ingen gratisfraktgrense'}
+          {deliveryText(prod.s) && ` · levering ${deliveryText(prod.s)}`}
           {' · '}
           <button className="link" onClick={() => setOpen((o) => !o)}>
             {open ? 'Skjul prisdetaljer' : 'Prisdetaljer'}
@@ -164,7 +172,7 @@ export default function ProductCard({ rank, row, unit, qtyMode, live, ship }) {
       <div className="price">
         <div className="metric">{metric !== null ? krSmart(metric) : '–'}</div>
         <div className="unit muted small">
-          {metric !== null ? `${UNIT_LABEL[unit]}${ship && !qtyMode ? ' med frakt' : ''}` : prod.bd ? 'kan ikke sammenlignes' : `mangler data for ${UNIT_LABEL[unit]}`}
+          {metric !== null ? `${UNIT_LABEL[unit]}${ship && !qtyMode ? ' med frakt' : ''}` : prod.bd ? 'kan ikke sammenlignes' : unit === 'mgD' && overSafeD(prod) ? 'over trygg dagsdose (100 µg)' : `mangler data for ${UNIT_LABEL[unit]}`}
           {metric !== null && qtyMode && order.shippingEstimated && <div className="warn-text">frakt er anslått</div>}
         </div>
         <div className="pkg">

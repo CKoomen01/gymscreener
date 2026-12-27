@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { planPeriods, PERIODS } from '../../core/pricing.js';
 import { planOnDay, itemOnDay, basketDays, toIndex } from '../../core/basket.js';
 import { osloDate, statsFromPrices } from '../../core/history.js';
-import { kr, shopName, linkFor, sizeLabel, shipText } from '../format.js';
+import { kr, shopName, linkFor, sizeLabel, shipText, deliveryText } from '../format.js';
 import { useStored } from '../settings.js';
 import { PLAN_ITEMS, PLAN_GROUPS, DEFAULT_PICKS, DEFAULT_DOSES, PROTEIN_FLAVORS, doseOf, needsFor } from './planItems.js';
 import LineChart from './LineChart.jsx';
@@ -283,7 +283,7 @@ export default function PeriodView({ products, settings, promos, history, goTo }
                         </li>
                       ))}
                     </ul>
-                    <p className="receipt-ship">Frakt: {shipText(o)}{o.importFee > 0 ? `. Toll, mva. og gebyr: ca. ${kr(o.importTax + o.importFee)}` : ''}</p>
+                    <p className="receipt-ship">Frakt: {shipText(o)}{o.importFee > 0 ? `. Toll, mva. og gebyr: ca. ${kr(o.importTax + o.importFee)}` : ''}{deliveryText(o.shop) ? `. Levering ${deliveryText(o.shop)}` : ''}</p>
                   </div>
                 ))}
                 <button className="btn-ink" onClick={toCart}>

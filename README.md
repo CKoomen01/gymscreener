@@ -13,7 +13,11 @@ Sammenligner priser på kosttilskudd (proteinpulver, kreatin, pre-workout, amino
 - **Butikksjekk** (`core/health.js`): Sender e-post én gang når en butikk ikke har gitt nye priser på to døgn, eller når antall varer faller brått, og én gang når den er i orden igjen.
 - **Ekte tilbud:** Butikkens førpris sammenlignes med medianprisen i egen prislogg (minst 14 dager).
 - **Samme produkt** (`core/match.js`): Kobles på strekkode der butikken oppgir den, ellers på merke, navn og størrelse.
-- **AI-lest innhold** (`scripts/enrich.mjs`): Mangler proteinprosent eller dagsdose, leser Gemini produktsiden (maks 48 per skann). Tallet godtas bare når sitatet står på siden, og merkes «AI-lest». XXL og Sportylab er utelatt fordi robots.txt sier nei til AI-bruk.
+- **AI-lest innhold** (`scripts/enrich.mjs`, `core/enrich.js`): Mangler proteinprosent, dagsdose, antall eller innhold av EPA+DHA, magnesium eller D-vitamin, leser Gemini produktsiden (maks 160 per skann). Hvert tall godtas bare når sitatet står på siden, og merkes «AI-lest». XXL og Sportylab er utelatt fordi robots.txt sier nei til AI-bruk.
+- **Samme vare i flere butikker** (`core/match.js`, `core/fill.js`): Merket leses fra navnet når butikken ikke oppgir det. Manglende innhold hentes fra samme vare i en annen butikk, men bare når butikkene er enige.
+- **Styrke** (`core/dosing.js`, `core/pricing.js`): Omega-3, magnesium og D-vitamin rangeres på pris per mengde virkestoff. Kurven krever en ekte dagsdose (`MIN_STRENGTH` i `planItems.js`).
+- **Feilsjekk** (`core/sanity.js`): Varer med umulig pris eller mengde merkes «Sjekk prisen», står nederst og holdes utenfor kurver og varsler.
+- **Ukesmelding** (`scripts/weekly.mjs`, `core/weekly.js`): E-post hver mandag om den faste kurven, med pris nå, kjøp eller vent og hvor den kjøpes. Varene kan endres med GitHub-variabelen `WEEKLY_PICKS`. Test med «Run workflow» og «Send ukesmeldingen».
 - **Pakker med flere varer** får ikke enhetspris og er ikke med i rangeringene.
 - **Myprotein** sender fra utlandet. Toll, 15 % mva. og fortollingsgebyr er lagt til som anslag (`importCost` i `core/shops.js`). iHerb er ikke med, fordi siden blokkerer automatiske oppslag.
 - **Live-oppdatering:** Når siden brukes, henter den ferske priser og lagerstatus for de øverste treffene via en Cloudflare Worker (`worker/`). Den bruker de samme skraperne som full skann. Se [CLOUDFLARE-OPPSETT.md](CLOUDFLARE-OPPSETT.md).

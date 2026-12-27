@@ -35,7 +35,7 @@ export async function refreshProduct(prod, proxy) {
   if (!fresh) return null;
   const list = normalize(fresh);
   // Behold kategori/næring fra full skann hvis live-data mangler det (f.eks. uten næringstabell)
-  return list.map((p) => ({ ...p, c: p.c || prod.c, sc: p.sc || prod.sc, pp: p.pp ?? prod.pp, pu: p.pu ?? prod.pu, ag: p.ag ?? prod.ag, dd: p.dd ?? prod.dd, upd: p.upd ?? prod.upd, ad: p.ad ?? prod.ad, tg: p.tg ?? prod.tg, ppFrom: p.pp ? undefined : prod.ppFrom, ddFrom: p.dd ? undefined : prod.ddFrom, mk: p.k === prod.k ? prod.mk : p.mk, live: Date.now() }));
+  return list.map((p) => ({ ...p, c: p.c || prod.c, sc: p.sc || prod.sc, pp: p.pp ?? prod.pp, pu: p.pu ?? prod.pu, ag: p.ag ?? prod.ag, dd: p.dd ?? prod.dd, upd: p.upd ?? prod.upd, ad: p.ad ?? prod.ad, at: p.at ?? prod.at, atFrom: p.at ? undefined : prod.atFrom, b: prod.b || p.b, q: prod.q, tg: p.tg ?? prod.tg, ppFrom: p.pp ? undefined : prod.ppFrom, ddFrom: p.dd ? undefined : prod.ddFrom, mk: p.k === prod.k ? prod.mk : p.mk, live: Date.now() }));
 }
 
 export async function proxyHealthy(proxy) {

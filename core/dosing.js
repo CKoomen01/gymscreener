@@ -1,11 +1,12 @@
 // Døgndose og innhold per dag for vitaminer og helsekost, lest fra produktteksten.
 // Gir antall enheter per dag (kapsler/tabletter), antall dagsdoser i pakken og innhold per dag:
 //   o3: mg EPA+DHA, d: µg D-vitamin, mg: mg magnesium.
+// `at` er det samme for hele pakken, og finnes også når døgndosen er ukjent (innhold per kapsel × antall).
 // Ren tekstparsing uten avhengigheter, så den kjører både i Node og nettleseren.
 
 const NUM_WORDS = { en: 1, ett: 1, 'én': 1, ei: 1, one: 1, to: 2, two: 2, tre: 3, three: 3, fire: 4, four: 4 };
 const N = String.raw`(\d{1,2}(?:\s*[–-]\s*\d{1,2})?|en|ett|én|ei|one|to|two|tre|three|fire|four)`;
-const UNIT = String.raw`(kapsl(?:er|ene)?|kapsel|kapsell|kaps\b|kap\b|tablett(?:er|en)?|tabl?\b|tabs?\b|softgels?|tyggetablett(?:er)?|brusetablett(?:er)?|gummies|gummy|gummier|vingummi(?:er)?|caps(?:ules?)?\b|capsules?|tablets?|pastill(?:er)?|stk\b)`;
+const UNIT = String.raw`(kapsl(?:er|ene)?|kapsel|kapsell|kaps\b|kap\b|tablett(?:er|en)?|tabl?\b|tabs?\b|softgels?|tyggetablett(?:er)?|brusetablett(?:er)?|gummies|gummy|gummier|vingummi(?:er)?|caps(?:ules?)?\b|capsules?|tablets?|pastill(?:er)?|sachets?\b|poser?\b|sticks?\b|shots?\b|stk\b)`;
 const PER_DAY = String.raw`(?:(?:1|en|én) gang(?:er)? (?:daglig|dagligt|om dagen)|dagligt|daglig|dagleg|per dag|pr\.? dag|om dagen|hver dag|i døgnet|per døgn|a day|per day|daily|each day)`;
 const DOSE_WORD = String.raw`(?:anbefalt\s+)?(?:døgndose|daglig dose|dagsdose|døgnsdose|dagleg dose|dosering|anbefalt dose|anbefalt inntak|anbefalt bruk|bruksanvisning|serving size|porsjonsstørrelse|recommended (?:daily )?(?:dose|intake|use)|suggested use|directions)`;
 
@@ -17,20 +18,28 @@ function toNum(s) {
 }
 
 // Helsepåstander som «effekten oppnås ved et daglig inntak på 250 mg EPA og DHA» er ikke innholdet
-const CLAIM = /[^.\n]*(?:daglig inntak (?:på|av)|inntak på (?:minst )?\d|oppnås ved|ved et inntak|daily intake of|intake of \d|referanseinntak for)[^.\n]*[.\n]?/gi;
+const CLAIM = /[^.\n]*(?:daglig inntak (?:på|av)|inntak på (?:minst )?\d|oppnås ved|ved et inntak|daily intake of|intake of \d|referanseinntak for|henvisning inntak|anbefalte? (?:daglige? )?inntak(?:et)? av \S+ er)[^.\n]*[.\n]?/gi;
 
 function clean(text) {
   return String(text || '')
-    .replace(CLAIM, ' ')
     .replace(/\u00a0/g, ' ')
+    .replace(CLAIM, ' ')
+    // «Magnesium (mg) | 200» → «Magnesium | 200 mg»
+    .replace(/\((mg|µg|μg|mcg)\)\s*\|\s*(\d+(?:[.,]\d+)?)(?=\s*(?:\||\n|$))/gi, '| $2 $1')
     .replace(/[ \t]*\|[ \t]*/g, ' | ')
     .replace(/(\d)\.(\d{3})\b/g, '$1$2'); // «2.000 mg» → «2000 mg»
 }
 
 // Antall kapsler/tabletter per dag
+// Aldersgrenser («barn over 11 år», «11-18 år») er ikke antall kapsler
+const noAges = (t) => t.replace(/(?:(?:fra|over|under|mellom|fra og med)\s+)?\d{1,2}(?:\s*[–-]\s*\d{1,2})?\s*(?:års?\b|years?\b)(?:\s+og\s+(?:oppover|eldre))?/g, ' ');
+
 export function unitsPerDay(text) {
-  const t = clean(text).toLowerCase();
+  const t = noAges(clean(text).toLowerCase());
   const tries = [
+    // Dosen for voksne går foran dosen for barn
+    new RegExp(`${DOSE_WORD}[^.\\d]{0,60}?voksne?\\b[^.\\d]{0,30}?${N}\\s*${UNIT}`, 'i'),
+    new RegExp(`voksne?\\b[^.\\d]{0,25}?:\\s*${N}\\s*${UNIT}`, 'i'),
     // «Anbefalt døgndose voksen: 2 tabletter», «Anbefalt døgndose ⏎ 1 kapsel», «Dosering: Ta 2 kapsler daglig»
     new RegExp(`${DOSE_WORD}[^.\\d]{0,45}?${N}\\s*${UNIT}`, 'i'),
     // «2 kapsler daglig», «Ta 1 tablett om dagen», «3 capsules a day»
@@ -52,7 +61,7 @@ export function unitsPerDay(text) {
     if (n >= 1 && n <= 12) return n;
   }
   // Næringstabell «Innhold per 2 tabletter» er som regel døgndosen
-  const m = t.match(new RegExp(`(?:innhold|næringsinnhold|inneholder)\\s+(?:per|pr\\.?)\\s+${N}\\s*${UNIT}`, 'i'));
+  const m = t.match(new RegExp(`(?:innhold|næringsinnhold|inneholder|næringsverdi)[\\s:|]*(?:per|pr\\.?)?\\s*(?:anbefalte?\\s+)?(?:døgndose|dagsdose|daglig dose)?[\\s:|]*${N}\\s*${UNIT}`, 'i'));
   if (m) {
     const n = toNum(m[1]);
     if (n >= 1 && n <= 6) return n;
@@ -63,17 +72,19 @@ export function unitsPerDay(text) {
 // Hva et tall i teksten gjelder for: dagsdose, eller N kapsler/tabletter. Ser bakover fra posisjonen.
 // Hva et tall gjelder for: «per dagsdose», «per kapsel», «per 2 kapsler», «hver kapsel», «To kapsler gir»,
 // og tabelloverskrifter som «Innhold: | 1 kapsel | 2 kapsler» (første kolonne)
-const BASIS_SRC = String.raw`(?:per|pr\.?|i hver|in each|each)\s+(?:(?:anbefalt\s+)?(?:daglig\s+anbefalt\s+)?(?<day>daglig(?:\s+anbefalt)? dose|døgndose|dagsdose|daily dose|serving|porsjon|dose)|(?<pn>${N})?\s*${UNIT})|(?<each>hver|each)\s+${UNIT}|(?<gn>${N})\s*${UNIT}\s+(?:gir|inneholder|contains?|provides?)|(?:innhold|næringsinnhold|inneholder)\s*(?:per|pr\.?)?\s*:?\s*\|?\s*(?<hn>${N})\s*${UNIT}|(?<day2>(?:anbefalt\s+)?(?:døgndose|daglig dose|dagsdose))\b[^.\d]{0,40}?\b(?:gir|inneholder|gives?)`;
+const BASIS_SRC = String.raw`(?:per|pr\.?|i hver|in each|each)\s+(?:(?:anbefalt\s+)?(?:daglig\s+anbefalt\s+)?(?<day>daglig(?:\s+anbefalt)? dose|døgndose|dagsdose|daily dose|serving|porsjon|dose)|(?<pn>${N})?\s*${UNIT})|(?<each>hver|each)\s+${UNIT}|(?<gn>${N})\s*${UNIT}\s+(?:gir|inneholder|contains?|provides?)|(?:innhold|næringsinnhold|inneholder)[\s:|]*(?:per|pr\.?)?\s*:?\s*\|?\s*(?<hn>${N})\s*${UNIT}|\|\s*(?<tn>${N})\s*${UNIT}\s*(?=\|)|(?<day2>(?:anbefalt\s+)?(?:døgndose|daglig dose|dagsdose))\b[^.\d]{0,40}?\b(?:gir|inneholder|gives?)`;
 
 function basisFrom(g, upd) {
   if (g.day || g.day2) return { units: upd || null, day: true, explicit: true };
   if (g.each) return { units: 1, day: false, explicit: true };
-  const raw = g.gn || g.hn || g.pn;
+  const raw = g.gn || g.hn || g.pn || g.tn;
   const n = raw ? toNum(raw) : 1;
   return { units: n, day: upd ? n === upd : false, explicit: true };
 }
 
-function basisAt(t, idx, upd, end) {
+const isColumn = (m) => !!(m.groups.tn || m.groups.pn || m.groups.hn);
+function basisAt(t, idx, updIn, end) {
+  const upd = updIn === PER_UNIT ? null : updIn;
   // «250 mg magnesium per dose»: basis rett etter tallet går foran
   if (end != null) {
     const f = t.slice(end, end + 50).match(new RegExp(`^[^.\\n\\d]{0,25}?(?:${BASIS_SRC})`, 'i'));
@@ -83,14 +94,21 @@ function basisAt(t, idx, upd, end) {
   let before = t.slice(Math.max(0, idx - 700), idx);
   const stop = Math.max(before.lastIndexOf('. '), before.lastIndexOf('.\n'));
   if (stop >= 0) before = before.slice(stop + 2);
-  let last = null;
-  for (const m of before.matchAll(new RegExp(BASIS_SRC, 'gi'))) last = m;
+  // Kolonner for halv måleskje, eller flere gramkolonner: uklart hvilken dose det første tallet gjelder
+  if (/\|\s*(?:½|1\/2)\s*[a-zæøå]+\s*\|/i.test(before) || (before.match(/\|\s*\d+(?:[.,]\d+)?\s*(?:g|ml)\s*(?=\|)/gi) || []).length > 1) return { units: null, day: false, explicit: true };
+  const all = [...before.matchAll(new RegExp(BASIS_SRC, 'gi'))];
+  let last = all[all.length - 1] || null;
+  // «| 1 kapsel | % av RI | 3 kapsler | % av RI |»: det første tallet i raden hører til den første kolonnen
+  for (let i = all.length - 2; i >= 0 && isColumn(last) && isColumn(all[i]) && /^[\s|%()*.a-zæøå-]*$/i.test(before.slice(all[i].index + all[i][0].length, all[i + 1].index)) && before.slice(all[i].index, all[i + 1].index).includes('|'); i--) last = all[i];
   if (!last) return { units: upd || null, day: true, explicit: false };
   return basisFrom(last.groups, upd);
 }
 
 // Mengde per dag ut fra mengde oppgitt per «basis»
+// upd = 'enhet': innhold per kapsel/tablett, bare når teksten sier tydelig hvor mange tallet gjelder for
+const PER_UNIT = 'enhet';
 function perDay(value, basis, upd) {
+  if (upd === PER_UNIT) return basis.explicit && !basis.day && basis.units ? value / basis.units : null;
   if (basis.day) return value;
   if (!upd || !basis.units) return null;
   return (value / basis.units) * upd;
@@ -141,7 +159,7 @@ export function epaDhaPerDay(text, name, upd) {
   if (nm && upd) {
     const pct = Number(nm[1] || nm[4]);
     const mg = Number(nm[2] || nm[3]);
-    if (pct >= 15 && pct <= 95) return ((mg * pct) / 100) * upd;
+    if (pct >= 15 && pct <= 95) return ((mg * pct) / 100) * (upd === PER_UNIT ? 1 : upd);
   }
   return null;
 }
@@ -156,24 +174,27 @@ export function vitaminDPerDay(text, upd, name) {
   );
   if (m) {
     const ug = /ie|iu/.test(m.unit) ? m.v / 40 : m.v;
-    return perDay(ug, m.basis, upd);
+    const v = perDay(ug, m.basis, upd);
+    if (v !== null || upd !== PER_UNIT) return v;
   }
   // Styrke i navnet («2000 IE», «90x40mcg») gjelder per kapsel/tablett
   const n = String(name || '').match(/(?:\d+\s*[x×]\s*)?(\d{1,4}(?:[.,]\d+)?)\s*(µg|μg|mcg|ug|ie|iu)\b/i);
   if (n && upd) {
     const v = Number(n[1].replace(',', '.'));
-    return (/ie|iu/i.test(n[2]) ? v / 40 : v) * upd;
+    return (/ie|iu/i.test(n[2]) ? v / 40 : v) * (upd === PER_UNIT ? 1 : upd);
   }
   return null;
 }
 
+// «Magnesium bisglycinate 1000 mg» er vekten av hele forbindelsen, ikke magnesiumet i den
+const SALT = String.raw`(?!\s*-?\s*(?:l-)?(?:bis|di|gly|[sc]itr|mal|taur|o[xk]|[kc]h?lor|thre|treon|stear|[kc]arb|salt|asp|or[ot]|pid|gluc|glu[ck]|sul|lact|la[ck]t))`;
 export function magnesiumPerDay(text, upd) {
   const t = clean(text);
   const m = firstValue(
     t,
-    /\bmagnesium\b(?!stearat|salt|\s*stearat)(?:\s*\([^)]{0,40}\))?[^0-9\n]{0,15}?(?:\|\s*)?(\d{2,4}(?:[.,]\d+)?)\s*(mg)\b/i,
+    new RegExp(String.raw`\bmagnesium\b${SALT}(?:\s*\([^)]{0,40}\))?[^0-9\n]{0,15}?(?:\|\s*)?(\d{2,4}(?:[.,]\d+)?)\s*(mg)\b`, 'i'),
     upd,
-    /(\d{2,4}(?:[.,]\d+)?)\s*(mg)\s+(?:elementært\s+|rent\s+)?magnesium\b(?!stearat)(?!\s*[:|])/i
+    new RegExp(String.raw`(\d{2,4}(?:[.,]\d+)?)\s*(mg)\s+(?:elementært\s+|rent\s+)?magnesium\b${SALT}(?!\s*[:|])`, 'i')
   );
   if (!m) return null;
   return perDay(m.v, m.basis, upd);
@@ -183,7 +204,8 @@ export function magnesiumPerDay(text, upd) {
 export function dosesInPack(text) {
   const t = clean(text).toLowerCase();
   const m =
-    t.match(/(\d{1,3})\s*(?:porsjoner|servings|dagsdoser|daglige doser)\b/) ||
+    t.match(/(\d{1,3})\s*(?:porsjoner|serveringer|servings|dagsdoser|døgndoser|daglige doser)\b/) ||
+    t.match(/(?:antall )?(?:doser|porsjoner)(?: per| i)? (?:pakning|pakke|boks|pose)(?:n|en)?\s*[:=]?\s*(?:ca\.?\s*)?(\d{1,3})\b/) ||
     t.match(/(\d{2,3})(?:\s*[–-]\s*\d{2,3})?\s*dagers?\s*(?:forbruk|bruk|forsyning|supply)/) ||
     t.match(/(?:rekker|holder|varer)\s+(?:i\s+|til\s+|for\s+)?(?:hele\s+|ca\.?\s+|cirka\s+)?(\d{2,3})\s*dager/) ||
     t.match(/(\d{2,3})\s*days?\s*supply/);
@@ -192,17 +214,45 @@ export function dosesInPack(text) {
   return n >= 10 && n <= 800 ? n : null;
 }
 
+// Pulver og flytende: gram eller ml per dag
+const AMOUNT = String.raw`(\d{1,3}(?:[.,]\d+)?)(?:\s*[–-]\s*\d{1,3}(?:[.,]\d+)?)?\s*`;
+export function amountPerDay(text, unit) {
+  const t = noAges(clean(text).toLowerCase());
+  const U = unit === 'ml' ? String.raw`ml\b` : String.raw`(?:g|gr|gram)\b`;
+  const tries = [
+    new RegExp(`${DOSE_WORD}[^.\\d]{0,60}?voksne?\\b[^.\\d]{0,30}?${AMOUNT}${U}`),
+    new RegExp(`${DOSE_WORD}[^.\\d]{0,45}?${AMOUNT}${U}`),
+    // «1 måleskje (ca. 5 g)», «1 porsjon = 10 g», «en teskje (5 ml)»
+    new RegExp(`${DOSE_WORD}[^.]{0,60}?(?:måleskje|skje|scoop|ts|ss|porsjon|dose|teskje|spiseskje|stick|pose)[a-zæøå]*\\s*(?:\\(|=|på|tilsvarer)\\s*(?:ca\\.?\\s*)?${AMOUNT}${U}`),
+    new RegExp(`${AMOUNT}${U}[^.\\d|]{0,25}?${PER_DAY}`),
+  ];
+  for (const re of tries) {
+    const m = t.match(re);
+    const v = m && Number(m[1].replace(',', '.'));
+    if (v > 0 && v <= 60) return v;
+  }
+  return null;
+}
+
+// Grenser per kapsel/tablett for innhold i hele pakken
+const UNIT_SANE = { o3: [20, 1500], d: [1, 500], mg: [5, 500] };
 const SANE = { o3: [40, 5000], d: [1, 250], mg: [20, 1200] };
 
 /**
  * @param raw  { name, text, nutritionText }
  * @param count antall kapsler/tabletter i pakken (eller null)
  * @param sub  underkategori (omega3, d, multi, magnesium, ...)
- * @returns { upd, dd, ad } – enheter per dag, dagsdoser i pakken, innhold per dag
+ * @param size  { g, ml } nettovekt eller volum, for pulver og flytende
+ * @returns { upd, dd, ad, at } – enheter per dag, dagsdoser i pakken, innhold per dag og i hele pakken
  */
-export function dosing(raw, count, sub) {
+export function dosing(raw, count, sub, size = {}) {
   const text = `${raw.text || ''}\n${raw.nutritionText || ''}`;
+  // Innholdstabellen er sikrere enn omtalen
+  const first = (fn) => (raw.nutritionText ? fn(raw.nutritionText) : null) ?? fn(text);
   let upd = unitsPerDay(text);
+  // «50 dagers forbruk» på 100 kapsler betyr 2 om dagen, også når tabellen bare viser innholdet i én
+  const packDays = count ? dosesInPack(text) : null;
+  if (upd === 1 && packDays && count / packDays >= 2 && Number.isInteger(count / packDays) && count / packDays <= 6 && !/(?:1|en|én|ett) (?:kapsel|tablett)[^.]{0,20}(?:daglig|om dagen|per dag)/i.test(text)) upd = count / packDays;
   let dd = count && upd ? Math.floor(count / upd) : null;
   if (!dd) {
     const pack = dosesInPack(text);
@@ -211,23 +261,54 @@ export function dosing(raw, count, sub) {
       if (!upd && count && Number.isInteger(count / pack) && count / pack <= 6) upd = count / pack;
     }
   }
+  if (!dd && !count) {
+    for (const [unit, total] of [['g', size.g], ['ml', size.ml]]) {
+      const v = total && amountPerDay(text, unit);
+      const n = v ? Math.floor(total / v) : 0;
+      if (n >= 3 && n <= 400) dd = n;
+      if (dd) break;
+    }
+  }
   const ad = {};
   const keep = (k, v) => {
     if (v != null && v >= SANE[k][0] && v <= SANE[k][1]) ad[k] = Math.round(v * 10) / 10;
   };
-  if (sub === 'omega3') keep('o3', epaDhaPerDay(text, raw.name, upd));
-  if (['d', 'multi', 'omega3'].includes(sub)) keep('d', vitaminDPerDay(text, upd, sub === 'd' ? raw.name : null));
-  if (['magnesium', 'multi'].includes(sub)) keep('mg', magnesiumPerDay(text, upd));
-  return { upd, dd, ad: Object.keys(ad).length ? ad : null };
+  if (sub === 'omega3') keep('o3', first((t) => epaDhaPerDay(t, t === text ? raw.name : '', upd)));
+  if (['d', 'multi', 'omega3'].includes(sub)) keep('d', first((t) => vitaminDPerDay(t, upd, sub === 'd' && t === text ? raw.name : null)));
+  if (['magnesium', 'multi'].includes(sub)) keep('mg', first((t) => magnesiumPerDay(t, upd)));
+  const at = {};
+  for (const k of ['o3', 'd', 'mg']) if (ad[k] && dd) at[k] = Math.round(ad[k] * dd);
+  if (count) {
+    const unit = (k, v) => {
+      if (!at[k] && v != null && v >= UNIT_SANE[k][0] && v <= UNIT_SANE[k][1]) at[k] = Math.round(v * count);
+    };
+    if (sub === 'omega3') unit('o3', first((t) => epaDhaPerDay(t, t === text ? raw.name : '', PER_UNIT)));
+    if (sub === 'd') unit('d', first((t) => vitaminDPerDay(t, PER_UNIT, t === text ? raw.name : null)));
+    if (sub === 'magnesium') unit('mg', first((t) => magnesiumPerDay(t, PER_UNIT)));
+  }
+  // Stemmer ikke innholdet med styrken i navnet, vises ingen av dem
+  if (count) {
+    for (const [k, re, lo, hi] of [['mg', /(\d{2,4})\s*(mg)\b/i, 0.4, 1.15], ['o3', /(\d{3,4})\s*(mg)\b/i, 0, 1.05], ['d', /(\d{1,5}(?:[.,]\d+)?)\s*(µg|μg|mcg|ug|ie|iu)\b/i, 0.4, 1.15]]) {
+      const m = at[k] && ['omega3', 'd', 'magnesium'].includes(sub) && (k === 'd') === (sub === 'd') && String(raw.name || '').match(re);
+      if (!m) continue;
+      const v = Number(m[1].replace(',', '.')) / (/i[eu]/i.test(m[2]) ? 40 : 1);
+      const per = at[k] / count;
+      if (per > v * hi || per < v * lo) {
+        delete at[k];
+        delete ad[k];
+      }
+    }
+  }
+  return { upd, dd, ad: Object.keys(ad).length ? ad : null, at: Object.keys(at).length ? at : null };
 }
 
 // Målgruppe som bør vises (produkter for barn, gravide, eldre osv.)
 export function targetGroup(name) {
   const n = String(name || '').toLowerCase();
-  if (/\b(barn|kids|junior|child|children|baby)\b|for barn/.test(n)) return 'barn';
+  if (/\bbarn(?:e\s?vit\w*|s|et)?\b|\b(?:kids|junior|child|children|baby)\b/.test(n)) return 'barn';
   if (/gravid|pregnan|prenatal|mamma|mor\b/.test(n)) return 'gravid';
-  if (/50\s*\+|60\s*\+|65\s*\+|senior/.test(n)) return '50+';
-  if (/\b(kvinne|kvinner|woman|women|female|her)\b/.test(n)) return 'kvinner';
-  if (/\b(mann|menn|man|men|male|him)\b/.test(n)) return 'menn';
+  if (/\b[5-7]\d\s*(?:\+|pluss)|\bsenior/.test(n)) return '50+';
+  if (/\b(kvinne|kvinner|woman|women|female|her)\b|multiwoman/.test(n)) return 'kvinner';
+  if (/\b(mann|menn|man|men|male|him)\b|multiman/.test(n)) return 'menn';
   return null;
 }

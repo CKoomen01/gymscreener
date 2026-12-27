@@ -1,15 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CATEGORIES, SUBCATEGORIES, FLAVOR_GROUPS } from '../../core/normalize.js';
 import { SHOPS, SHOP_IDS } from '../../core/shops.js';
-import { UNIT_LABEL, CAT_UNITS, defaultUnit } from '../../core/pricing.js';
+import { UNIT_LABEL, defaultUnit, bestUnit, unitsFor } from '../../core/pricing.js';
 import { rankRows, flavorIndex } from '../../core/rank.js';
 import { dayIndex, osloDate, MIN_DAYS_FOR_BADGE } from '../../core/history.js';
 import { useStored } from '../settings.js';
 import { LIVE_TOP_N } from '../config.js';
 import ProductCard from './ProductCard.jsx';
 
-const UNITS = CAT_UNITS;
-const QTY_LABEL = { kg: 'kg', kgProtein: 'kg rent protein', kgActive: 'kg kreatin', stk: 'stk', gProtein: 'g protein', doser: 'dagsdoser', gO3: 'g EPA+DHA' };
+const QTY_LABEL = { kg: 'kg', kgProtein: 'kg rent protein', kgActive: 'kg kreatin', stk: 'stk', gProtein: 'g protein', doser: 'dagsdoser', gO3: 'g EPA+DHA', gMg: 'g magnesium', mgD: 'mg D-vitamin' };
+const STRENGTH_NOTE = {
+  gO3: 'Viser hva du betaler per gram EPA og DHA, som er det virksomme i omega-3. Svake kapsler ser billige ut per dag, men dyre her.',
+  gMg: 'Viser hva du betaler per gram rent magnesium i pakken.',
+  mgD: 'Viser hva du betaler per mg D-vitamin. Varer med mer enn 100 µg om dagen er over øvre trygge grense og står nederst.',
+};
 const GROUPS = [...FLAVOR_GROUPS.map(([n]) => n), 'Annen smak', 'Ikke oppgitt'];
 
 const DEFAULT = { cat: 'protein', subs: [], groups: [], flavor: '', shops: [], hideShort: false, showOut: false, q: '', unit: 'kgProtein', qty: '', sort: 'price', onlyCheap: false };
@@ -21,8 +25,13 @@ export default function RankingView({ products, settings, promos, live, history 
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const toggleIn = (key, val) => setF((x) => ({ ...x, [key]: x[key].includes(val) ? x[key].filter((y) => y !== val) : [...x[key], val] }));
 
-  // «kr/g EPA+DHA» gir bare mening når bare omega-3 er valgt
-  const units = UNITS[f.cat].filter((u) => u !== 'gO3' || (f.subs.length === 1 && f.subs[0] === 'omega3'));
+  // Omega-3, magnesium og D-vitamin sammenlignes på innhold når bare den typen er valgt
+  const units = unitsFor(f.cat, f.subs);
+  const toggleSub = (id) =>
+    setF((x) => {
+      const subs = x.subs.includes(id) ? x.subs.filter((y) => y !== id) : [...x.subs, id];
+      return x.cat === 'vitaminer' ? { ...x, subs, unit: bestUnit(x.cat, subs), qty: '' } : { ...x, subs };
+    });
   const unit = units.includes(f.unit) ? f.unit : defaultUnit(f.cat);
   const filters = { ...f, unit, ship: f.ship !== false, qty: Number(String(f.qty).replace(',', '.')) || 0 };
   const rows = useMemo(() => rankRows(products, filters, settings, promos, history), [products, JSON.stringify(filters), settings, promos, history]);
@@ -61,7 +70,7 @@ export default function RankingView({ products, settings, promos, live, history 
           <label>Type</label>
           <div className="chips cat-chips">
             {Object.entries(SUBCATEGORIES[f.cat]).map(([id, l]) => (
-              <button key={id} className={`chip small ${f.subs.includes(id) ? 'on' : ''}`} onClick={() => toggleIn('subs', id)}>
+              <button key={id} className={`chip small ${f.subs.includes(id) ? 'on' : ''}`} onClick={() => toggleSub(id)}>
                 {l}
               </button>
             ))}
@@ -82,6 +91,7 @@ export default function RankingView({ products, settings, promos, live, history 
             ))}
           </div>
         </div>
+        {STRENGTH_NOTE[unit] && <p className="muted small strength-note">{STRENGTH_NOTE[unit]}</p>}
         <div className="field">
           <label>Pris</label>
           <div className="seg">

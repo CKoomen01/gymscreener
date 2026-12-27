@@ -26,7 +26,7 @@ export function bestFor(w, products) {
   const mk = w.k ? products.find((p) => p.k === w.k || p.liveOf === w.k)?.mk : null;
   let best = null;
   for (const prod of products) {
-    if (prod.old || !matchesWatch(w, prod, mk)) continue;
+    if (prod.old || prod.q || !matchesWatch(w, prod, mk)) continue;
     for (const v of prod.v) {
       if (!v.st || !(v.p > 0)) continue;
       const m = w.u === 'pakke' ? landedPrice(v.p, prod) : perUnit(landedPrice(v.p, prod), prod, w.u);

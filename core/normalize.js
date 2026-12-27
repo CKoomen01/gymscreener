@@ -81,18 +81,25 @@ export function parseVolume(text) {
   return Math.round(m[2].toLowerCase() === 'l' ? v * 1000 : m[2].toLowerCase() === 'dl' ? v * 100 : m[2].toLowerCase() === 'cl' ? v * 10 : v);
 }
 
-const COUNT_RE = /(?<![a-zæøå])(\d{1,4})[\s-]*(?:stk\.?|-?pack|-?pk|pakk?|kapsler|kaps\.?|kap\.?|kpsl\.?|soft ?caps(?:ules)?|soft ?gels?|caps(?:ules)?|kapsel|tablets?|tabletter|tabl?\.?|tabs|softgels?|gummies|gummier|tyggetabletter|vegikapsler|vegicaps|sticks|shots|bokser|flasker|brett|barer|bars)\b/i;
+const COUNT_RE = /(?<![a-zæøå])(\d{1,4})[\s-]*(?:(?:myke|veganske|vegetabilske|vegetariske|harde|små)\s+)?(?:stk\.?|-?pack|-?pk|pakk?|kapsler|kaps\.?|kap\.?|kpsl\.?|soft ?caps(?:ules)?|soft ?gels?|caps(?:ules)?|kapsel|tablets?|tabletter|tabl?\.?|tbl|tabs|softgels?|gummies|gummier|tyggetabletter|vegikapsler|vegicaps|brusetabletter|brusetabl?|tyggekapsler|sticks|shots|bokser|flasker|brett|barer|bars)\b/i;
 
 export function parseCount(text) {
-  const t = String(text || '');
+  // Tallet i «Omega 3 Gummies», «D3 kapsler» og «B12 tabletter» er ikke antallet
+  const t = String(text || '').replace(/omega[\s-]*3(?:[\s,-]*6)?(?:[\s,-]*(?:og\s*)?-?9)?/gi, 'omega');
   let m = t.match(/(\d{1,3})\s*[x×]\s*\d+(?:[.,]\d+)?\s*(g|ml|cl)\b/i) || t.match(/(?:^|[\s:&])(\d{1,2})\s*[x×]\s+.{0,40}?\d+(?:[.,]\d+)?\s*(g|ml|cl)\b/i);
   if (m) return { count: Number(m[1]), unit: 'stk' };
+  // «38g x12», «55 g x 12»
+  m = t.match(/\d+(?:[.,]\d+)?\s*(?:g|ml|cl)\s*[x×]\s*(\d{1,3})\b/i);
+  if (m && Number(m[1]) > 1) return { count: Number(m[1]), unit: 'stk' };
   // «120x1000mg», «90x40mcg»: antall kapsler × innhold per kapsel
   m = t.match(/(\d{2,4})\s*[x×]\s*\d+(?:[.,]\d+)?\s*(mg|mcg|µg|μg|ie|iu)\b/i);
   if (m) return { count: Number(m[1]), unit: 'kapsler' };
   m = t.match(COUNT_RE);
   if (m) {
     const w = m[0].toLowerCase();
+    // «3 x Ultimate Magnesium, 90 kapsler» er 270 kapsler
+    const pack = /kap|caps|kpsl|tab|tbl|gel|gumm/.test(w) ? t.match(/^\s*(\d{1,2})\s*[x×]\s+(?!\d+\s*(?:mg|g)\b)/i) : null;
+    if (pack && m.index > pack[0].length - 1 && Number(pack[1]) > 1) m = [m[0], String(Number(m[1]) * Number(pack[1]))];
     const unit = /kap|caps|kpsl/.test(w) ? 'kapsler' : /tab/.test(w) ? 'tabletter' : /softgel/.test(w) ? 'softgels' : /gumm/.test(w) ? 'gummies' : 'stk';
     return { count: Number(m[1]), unit };
   }
@@ -128,6 +135,7 @@ export function classify(raw) {
   if (isDrink) return { cat: 'drikke', sub: 'protein' };
   // Merker som bare lager proteinbarer, der navnet ofte bare er smaken ("Barebells Salty Peanut")
   if (/barebells|swebar|fulfil|misfits|built bar/.test(name) && !vol && !/pulver|powder|spread/.test(name)) return { cat: 'barer', sub: 'protein' };
+  if (/\bgel\b|\bchews?\b/.test(name) && /carb|karbo|energy|energi|koffein|enervit|maurten|umara|\bsis\b/.test(name) && !/protein|pre[\s-]?workout|\bpwo\b|kreatin|creatine/.test(name)) return { cat: 'karbo', sub: 'gel' };
   if (/gainer|mass(?!asje)|weight ?gain|vekt(ø|o)kning/.test(all) && !/kreatin|creatine/.test(name)) return { cat: 'gainer', sub: 'gainer' };
   // Karbohydrater og energigel ligger ofte under butikkens pre-workout-hylle
   if (/malto?de(x|ks)trin|energi ?gel|energy ?gel|loaded gel|vitargo|cream of rice/.test(name) && !/pre[\s-]?workout|\bpwo\b|protein|whey|kreatin|creatine/.test(name)) return { cat: 'karbo', sub: /gel\b/.test(name) ? 'gel' : 'pulver' };
@@ -147,7 +155,7 @@ export function classify(raw) {
   if (/beta[\s-]?alanin/.test(name)) return { cat: 'aminosyrer', sub: 'betaalanin' };
   if (/citrul|arginin|\baakg\b/.test(name)) return { cat: 'aminosyrer', sub: 'citrullin' };
   if (/glutamin/.test(name)) return { cat: 'aminosyrer', sub: 'glutamin' };
-  if ((/aminosyre|amino acid|taurin|carnitin|karnitin|hmb\b|tyrosin|lysin|glycin/.test(name) && !/magnesium|\bsink\b|zinc|\bjern\b|iron\b/.test(name)) || (/aminosyre|amino acid/.test(cat) && !VITAMIN_WORD.test(name) && !/protein|whey/.test(name))) return { cat: 'aminosyrer', sub: 'annet' };
+  if ((/aminosyre|amino acid|taurin|carnitin|karnitin|hmb\b|tyrosin|lysin|glycin|asparagin|^(?:self )?amino\b/.test(name) && !/magnesium|\bsink\b|zinc|\bjern\b|iron\b/.test(name)) || (/aminosyre|amino acid/.test(cat) && !VITAMIN_WORD.test(name) && !/protein|whey/.test(name))) return { cat: 'aminosyrer', sub: 'annet' };
   // «Cream of Rice» o.l. ligger ofte under butikkens proteinkategori, men er karbohydrater
   const carbName = (/karbohydrat|\bcarbs?\b|cream of rice|rismel\b|malto?de(x|ks)trin|dextrin|vitargo|dextrose|energi ?gel|energy ?gel|drink mix|\bcarbo/.test(name) && !/(zero|low|no|uten|sukkerfri) carb/.test(name) || (/druesukker/.test(name) && !/gjær/.test(name) && parseWeight(raw.name) >= 250)) && !/kollagen|collagen/.test(name);
   if (carbName && !/protein|whey|casein|kasein/.test(name)) return { cat: 'karbo', sub: /gel\b|chew/.test(name) ? 'gel' : 'pulver' };
@@ -169,7 +177,7 @@ export function classify(raw) {
   const v = (s, sub) => (s ? { cat: 'vitaminer', sub } : null);
   return (
     v(/omega|fiskeolje|fish ?oil|krill|tran\b|cod liver/.test(name), 'omega3') ||
-    v(/multi ?vitamin|multivit|multi\b|daily vitamin|allround/.test(name) && !/multi ?(zink|zinc|sink|magnesium|mineral)/.test(name), 'multi') ||
+    v(/multi ?vitamin|multivit|multi\b|daily vitamin(?! ?[a-ek]\b)|allround/.test(name) && !/\btape\b|helios|multi ?(zink|zinc|sink|magnesium|mineral)/.test(name), 'multi') ||
     v(/(folsyre|folat|folic|\bbio-folin|\bb12\b|b-?kompleks|b-?complex)/.test(name) && !/vitamin d\b|\bd3\b|\bd-vitamin/.test(name), 'b') ||
     v(/\bd[\s-]?vitamin|vitamin d\b|vitamin d3|\bd3\b|d-?pearls/.test(name), 'd') ||
     v(/magnesium/.test(name), 'magnesium') ||
@@ -191,7 +199,7 @@ export function proteinPer100(text, nutritionText) {
     const t = src.replace(/ /g, ' ');
     // 1) Næringstabell: "Protein 75 g 34 g"
     // Mellom "Protein" og tallet tillates bare skilletegn (tabellceller blir " | " eller linjeskift)
-    const re = /(?:^|[\s|])protein(?:er)?\b[^\da-zæøå]{0,30}?(\d{1,2}(?:[.,]\d+)?)\s*g\b(?:[^\da-zæøå]{0,30}(\d{1,2}(?:[.,]\d+)?)\s*g\b)?/gi;
+    const re = /(?:^|[\s|])protein(?:er)?\b[^\da-zæøå]{0,30}?(\d{1,2}(?:[.,]\d+)?)\s*g(?:ram)?\b(?:[^\da-zæøå]{0,30}(\d{1,2}(?:[.,]\d+)?)\s*g(?:ram)?\b)?/gi;
     let m;
     while ((m = re.exec(t))) {
       const before = t.slice(Math.max(0, m.index - 500), m.index).toLowerCase();
@@ -206,6 +214,11 @@ export function proteinPer100(text, nutritionText) {
       const v = m[2] && iPor >= 0 && iPor < i100 ? num(m[2]) : num(m[1]);
       if (v >= 15 && v <= 98) return Math.round(v * 10) / 10;
     }
+    // «84g protein pr. 100g», «Hver porsjon på 30 g gir 24 g protein», «24 g protein per 30 g porsjon»
+    const share = t.match(/(\d{1,2}(?:[.,]\d+)?)\s*g(?:ram)?\s+protein(?:er)?\s+(?:per|pr\.?)\s+(\d{2,3})\s*g\b/i);
+    const rev = t.match(/(?:porsjon|scoop|måleskje|servering)\s+(?:på|à|a|=)?\s*\(?(\d{2,3})\s*g(?:ram)?\)?\s+(?:gir|inneholder|har)\s+(?:deg\s+)?(?:hele\s+)?(\d{1,2}(?:[.,]\d+)?)\s*g(?:ram)?\s+(?:med\s+)?protein/i);
+    const sv = share ? (num(share[1]) / num(share[2])) * 100 : rev ? (num(rev[2]) / num(rev[1])) * 100 : 0;
+    if (sv >= 15 && sv <= 98) return Math.round(sv * 10) / 10;
     // 2) "25 g protein per porsjon (30 g)"
     const per = t.match(/(\d{1,2}(?:[.,]\d+)?)\s*g(?:ram)?\s+(?:med\s+)?protein(?:er)?\s+(?:per|pr\.?|i hver|i en)\s+(?:porsjon|scoop|serving|servering|shake|dose)\s*(?:\(|på|a|à|=)?\s*(\d{2,3}(?:[.,]\d+)?)\s*g/i);
     if (per) {
@@ -265,9 +278,9 @@ export function dailyDoses(raw, count) {
   return null;
 }
 
-const SIZE_WORDS = /\b\d+(?:[.,]\d+)?\s*(kg|gr|g|gram|lbs?|ml|cl|l|stk|kapsler|caps|tabs|tabletter|softgels|porsjoner|servings|pack|pk)\b|\b\d+\s*[x×]\s*\d+\s*(g|ml)?\b/gi;
+const SIZE_WORDS = /\b\d+(?:[.,]\d+)?\s*(kg|gr|g|gram|lbs?|ml|cl|l|stk|pcs|kapsler|kaps|kap|kpsl|caps|capsules|tabs|tab|tabl|tbl|tablets|tabletter|softgels|porsjoner|servings|pack|pk)\b|\b\d+\s*[x×]\s*\d+\s*(g|ml)?\b/gi;
 // Generiske ord som butikkene legger til eller utelater ("Whey-80 Myseprotein" = "Whey-80 proteinpulver")
-const NOISE = /\b(proteinpulver|proteinbar|proteindrikk|myseprotein|wheyprotein|protein|kosttilskudd|kreatinmonohydrat|aminosyre|vitamin|kapsler|tabletter|pre-?workout-?pulver|pulver|powder|smak|flavou?r|ny|new|nyhet|kampanje|tilbud|outlet|kort dato|best før|med|with|and|og|the|for|fra|i|-|\|)\b/gi;
+const NOISE = /\b(plukk|velg|stor|pakke|mix|match|mixogmatch|bigbuy|bonusprodukt|bonus|product|proteinpulver|proteinbar|proteindrikk|myseprotein|wheyprotein|protein|kosttilskudd|kreatinmonohydrat|aminosyre|vitamin|kapsler|tabletter|pre-?workout-?pulver|pulver|powder|smak|flavou?r|ny|new|nyhet|kampanje|tilbud|outlet|kort dato|best før|med|with|and|og|the|for|fra|i|-|\|)\b/gi;
 
 function slug(s) {
   return String(s || '')
@@ -279,13 +292,25 @@ function slug(s) {
     .replace(/å/g, 'a');
 }
 
+// Samme merke skrives ulikt i butikkene
+const BRAND_ALIAS = [
+  [/^self\b/, 'self'], [/^per ?4 ?m\b/, 'per4m'], [/^olimp\b/, 'olimp'], [/^now\b/, 'now'], [/^optimum\b/, 'optimum'], [/^applied\b/, 'applied'],
+  [/^trec\b/, 'trec'], [/^swedish sup/, 'swedish'], [/^star nut/, 'star'], [/^sunkost\b/, 'sunkost'], [/^(?:msm norge )?influidity/, 'influidity'], [/^cellucor|^c4\b/, 'cellucor'],
+  [/^smart ?supps/, 'smartsupps'], [/^delta nut/, 'delta'], [/^scitec/, 'scitec'], [/^bio ?life/, 'biolife'], [/^mutant/, 'mutant'], [/^dymatize/, 'dymatize'], [/^proteinfabrikken/, 'proteinfabrikken'],
+  [/^chained/, 'chained'], [/^viterna/, 'viterna'], [/^ostrovit/, 'ostrovit'], [/^(?:njie )?propud|^njie/, 'propud'], [/^pharma nord|^bio ?pharma nord/, 'pharma nord'], [/^vitality line/, 'vitality line'], [/^shift/, 'shift'], [/^tommi ?nutrition/, 'tommi'],
+];
+// Flexfit oppgir forhandleren som merke
+const RESELLER = /^(?:fitness ?market|fitnessgrossisten(?: as)?|flexfit|meccasupplements|immitec norge|diverse|ukjent)$/;
+export const noBrand = (b) => !b || RESELLER.test(slug(b).trim());
+
 export function normBrand(b, name) {
-  let s = slug(b || '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  let s = noBrand(b) ? '' : slug(b).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!s || s === 'diverse' || s === 'ukjent') {
     const n = slug(name);
     const known = ['star nutrition', 'proteinfabrikken', 'bodylab', 'optimum nutrition', 'self omninutrition', 'olimp', 'scitec', 'myprotein', 'nutramino', 'per4m', 'applied nutrition', 'dymatize', 'mutant', 'ghost', 'barebells', 'swedish supplements', 'viterna', 'delta nutrition', 'chained nutrition', 'gasp', 'trec', 'biotech', 'weider', 'ostrovit', 'nupo', 'tights', 'bodyfuel', 'fuel of norway', 'nordic nutrition', 'maxim', 'enervit'];
     s = known.find((k) => n.includes(k)) || '';
   }
+  for (const [re, to] of BRAND_ALIAS) if (re.test(s)) return to;
   return s.replace(/\b(nutrition|sports|sportsnutrition|supplements|as|ab|ltd|inc)\b/g, '').replace(/\s+/g, ' ').trim();
 }
 
@@ -305,7 +330,9 @@ const SYNONYMS = [
 // Ukjent størrelse kobles ikke på navn (normalize gjør nøkkelen unik); da kan bare strekkoden koble varene
 const IDENT = /soya?|egg|cream of rice|rismel|malto?de|dextrin|dessert|milkshake|breakfast|electroly|elektroly|energy|energi|vegan|isolat|clear|whey|myse|kasein|casein|bar\b|gainer|carb|karbo|luktsalt|collagen|kollagen/g;
 export function matchKey(brand, name, flavorWords, grams, count) {
-  let n = slug(name).replace(SIZE_WORDS, ' ');
+  // «Vitamin C» og «C-vitamin» må overleve, ellers får alle vitaminer fra samme merke samme nøkkel
+  let n = slug(name).replace(/\b([abcdek])[\s-]*vitamin\w*\b|\bvitamin\w*[\s-]*([abcdek])(\d{0,2})\b/g, (_, a, b, c) => ` vit${a || b}${(a || b) === 'd' ? '' : c || ''} `).replace(/\bd3\b/g, ' vitd ');
+  n = n.replace(SIZE_WORDS, ' ').replace(/^\s*\d{1,2}\s*x\s+/, ' ').replace(/[:&]\s*\d{1,2}\s*x\s+/, ' ');
   // Norsk og engelsk skrivemåte av samme stoff skal gi samme nøkkel
   for (const [re, to] of SYNONYMS) n = n.replace(re, to);
   for (const w of flavorWords) if (w) n = n.replace(new RegExp(slug(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), ' ');
@@ -396,7 +423,7 @@ export function normalize(raw) {
     let vars = allVars;
     // Shopifys «grams» er fraktvekt (med emballasje), ikke nettovekt, og brukes derfor ikke
     const gramsTotal = parseWeight(size) || parseWeight(raw.weightText) || parseWeight(raw.name);
-    let cnt = parseCount(size) || parseCount(raw.name);
+    let cnt = parseCount(size) || parseCount(raw.name) || (cls.cat === 'vitaminer' ? parseCount(raw.weightText) : null);
     let grams = gramsTotal;
     // Sikkerhetssjekk for «N x»-pakker (barer, drikke, gels): under 6 kr per stk er i praksis stykkpris.
     // Har siden både eske- og stykkpris, beholdes esken; har den bare stykkpris, regnes det per stk.
@@ -422,7 +449,7 @@ export function normalize(raw) {
     }
     const ag = cls.cat === 'kreatin' ? creatineGrams(raw, sub, grams, cnt?.count) : null;
     // Vitaminer: døgndose og innhold per dag fra produktteksten (core/dosing.js), ellers den gamle enkle regelen
-    const dose = cls.cat === 'vitaminer' ? dosing(raw, cnt?.count, sub) : null;
+    const dose = cls.cat === 'vitaminer' ? dosing(raw, cnt?.count, sub, { g: grams, ml: parseVolume(raw.name) }) : null;
     const dd = cls.cat === 'vitaminer' ? dose.dd || dailyDoses(raw, cnt?.count) : null;
     const nameFlavor = FLAVORED.has(cls.cat) ? flavorFromName(raw.name) : null;
     const v = vars.map((x) => {
@@ -459,6 +486,7 @@ export function normalize(raw) {
       dd,
       upd: dose?.upd || null,
       ad: dose?.ad || null,
+      ...(dose?.at ? { at: dose.at } : {}),
       tg: cls.cat === 'vitaminer' ? targetGroup(raw.name) : null,
       sd: raw.shortDate || v.some((x) => x.x) ? 1 : 0,
       pr: raw.promoText || null,

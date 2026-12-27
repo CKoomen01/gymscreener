@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CATEGORIES, SUBCATEGORIES, FLAVOR_GROUPS } from '../../core/normalize.js';
 import { SHOPS, SHOP_IDS } from '../../core/shops.js';
-import { UNIT_LABEL, CAT_UNITS, defaultUnit } from '../../core/pricing.js';
+import { UNIT_LABEL, unitsFor, defaultUnit } from '../../core/pricing.js';
 import { analysisGroups, categorySeries, periodRange } from '../../core/analysis.js';
 import { dateOf, MIN_DAYS_FOR_BADGE } from '../../core/history.js';
 import { useStored } from '../settings.js';
@@ -127,7 +127,7 @@ export default function AnalysisView({ products, history }) {
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const toggleIn = (key, val) => setF((x) => ({ ...x, [key]: x[key].includes(val) ? x[key].filter((y) => y !== val) : [...x[key], val] }));
 
-  const units = ['pakke', ...CAT_UNITS[f.cat]];
+  const units = ['pakke', ...unitsFor(f.cat, f.subs)];
   const unit = units.includes(f.unit) ? f.unit : defaultUnit(f.cat);
   const range = useMemo(() => (history ? periodRange(history, f.days) : null), [history, f.days]);
   const filters = { ...f, unit };

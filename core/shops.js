@@ -5,6 +5,8 @@
 // null = ikke oppgitt av butikken (vises i kassen). Skanneren prøver å fylle inn dette automatisk.
 // Kampanjekoder og fraktgrenser fra bannere hentes også live fra forsiden (se scrapers/promos.js).
 
+// `deliveryDays` = virkedager fra bestilling til levering, med pakketid (butikkenes egne sider, 2026-12-26).
+
 export const SHOPS = {
   gymgrossisten: {
     name: 'Gymgrossisten',
@@ -12,6 +14,7 @@ export const SHOPS = {
     platform: 'sfcc',
     shipsFrom: 'Lager i Sverige, fortolles av butikken (ingen toll for deg)',
     shipping: { free: 799, cheapest: 69, home: null, cheapestLabel: 'Standard i kassen (sjekket 2026-11-01)', homeLabel: 'Bring hjemlevering' },
+    deliveryDays: [3, 5],
     promoPages: ['/rabattkoder.html'],
     membership: {
       name: 'Club Gymgrossisten',
@@ -43,6 +46,7 @@ export const SHOPS = {
     platform: 'sfcc',
     shipsFrom: 'Lager i Sverige, fortolles av butikken (ingen toll for deg)',
     shipping: { free: 800, cheapest: 69, home: null, cheapestLabel: 'Standard i kassen (sjekket 2026-11-01)', homeLabel: 'Bring hjemlevering' },
+    deliveryDays: [3, 5],
     promoPages: ['/rabattkoder.html'],
     membership: {
       name: 'Proteinfabrikken kundeklubb',
@@ -74,6 +78,7 @@ export const SHOPS = {
     platform: 'shopware',
     shipsFrom: 'Lager i Danmark',
     shipping: { free: 499, cheapest: 59, home: 99, homeOver: 69, cheapestLabel: 'HeltHjem / Post i butikk', homeLabel: 'Bring hjemlevering' },
+    deliveryDays: [2, 5],
     membership: null,
     firstPurchase: null,
     perks: [
@@ -96,6 +101,7 @@ export const SHOPS = {
     platform: 'mystore',
     shipsFrom: 'Norge (Trondheim)',
     shipping: { free: null, tiers: [[0, 124], [999, 69]], cheapestLabel: 'PostNord hentested/pakkeautomat', homeLabel: 'Ingen hjemlevering' },
+    deliveryDays: [3, 7],
     membership: null,
     firstPurchase: null,
     combineCodes: false,
@@ -107,6 +113,7 @@ export const SHOPS = {
     platform: 'woo',
     shipsFrom: 'Norge (Vestfold)',
     shipping: { free: 899, cheapest: 79, home: 189, cheapestLabel: 'Postkasse', homeLabel: 'PostNord hjemlevering' },
+    deliveryDays: [2, 7],
     membership: {
       name: 'Sportylab Rewards',
       free: true,
@@ -124,6 +131,7 @@ export const SHOPS = {
     platform: 'mystore',
     shipsFrom: 'Norge (Kristiansand)',
     shipping: { free: 500, cheapest: 59, home: 59, cheapestLabel: 'Posten/Bring', homeLabel: 'Posten/Bring' },
+    deliveryDays: [1, 3],
     membership: null,
     firstPurchase: null,
     combineCodes: false,
@@ -135,6 +143,7 @@ export const SHOPS = {
     platform: 'woo',
     shipsFrom: 'Norge (Lørenskog)',
     shipping: { free: 799, cheapest: 99, home: 99, cheapestLabel: 'Posten/PostNord', homeLabel: 'Posten/PostNord' },
+    deliveryDays: [2, 5],
     membership: null,
     firstPurchase: null,
     combineCodes: false,
@@ -146,6 +155,7 @@ export const SHOPS = {
     platform: 'woo',
     shipsFrom: 'Norge',
     shipping: { free: 999, cheapest: 79, home: null, cheapestLabel: 'PostNord/Instabox', homeLabel: 'Hjemlevering' },
+    deliveryDays: [2, 5],
     membership: {
       name: 'tights club',
       free: true,
@@ -191,6 +201,7 @@ export const SHOPS = {
     platform: 'shopify',
     shipsFrom: 'Norge (Stokke)',
     shipping: { free: 1200, cheapest: 69, home: 69, cheapestLabel: 'Pakke i postkassen (maks 1 kg)', homeLabel: 'Pakke i postkassen', cheapestMaxKg: 1, overweight: 89 },
+    deliveryDays: [1, 5],
     membership: null,
     firstPurchase: null,
     combineCodes: false,
@@ -202,6 +213,7 @@ export const SHOPS = {
     platform: 'life',
     shipsFrom: 'Norge',
     shipping: { free: 299, cheapest: 49, home: 49, cheapestLabel: 'Hentested/Helthjem', homeLabel: 'Helthjem hjemlevering' },
+    deliveryDays: [2, 5],
     membership: {
       name: 'Life Club',
       free: true,
@@ -225,6 +237,7 @@ export const SHOPS = {
     platform: 'sunkost',
     shipsFrom: 'Norge',
     shipping: { free: 299, cheapest: 49, home: 49, cheapestLabel: 'Helthjem postkasse (under 5 kg)', homeLabel: 'Helthjem postkasse' },
+    deliveryDays: [2, 4],
     membership: {
       name: 'Sunkost kundeklubb',
       free: true,
@@ -242,6 +255,7 @@ export const SHOPS = {
     platform: 'shopify',
     shipsFrom: 'Norge',
     shipping: { free: 499, cheapest: null, home: null, cheapestLabel: 'Bring/PostNord hentested', homeLabel: 'Hjemlevering' },
+    deliveryDays: [1, 4],
     membership: null,
     firstPurchase: null,
     combineCodes: false,
@@ -253,6 +267,7 @@ export const SHOPS = {
     platform: 'shopify',
     shipsFrom: 'Norge',
     shipping: { free: null, cheapest: 99, home: 99, cheapestLabel: 'Fast frakt', homeLabel: 'Fast frakt' },
+    deliveryDays: [1, 5],
     membership: null,
     firstPurchase: { pct: 15, desc: '15 % ved påmelding til nyhetsbrevet. Butikken oppgir ikke vilkårene; her regnes den bare på varer til ordinær pris.', excludesSale: true, url: 'https://go-on-shop.no' },
     combineCodes: false,
@@ -264,6 +279,7 @@ export const SHOPS = {
     platform: 'myprotein',
     shipsFrom: 'Utlandet (6–10 virkedager). Toll, mva. og fortollingsgebyr betaler du selv',
     shipping: { free: null, cheapest: null, home: null, cheapestLabel: 'Standard', homeLabel: 'Standard' },
+    deliveryDays: [6, 10],
     // Kosttilskudd er næringsmidler og er ikke med i VOEC-ordningen: 15 % mva. og toll kommer i tillegg.
     // Tollsats per kg for «andre tilberedte næringsmidler». Gebyret er et anslag (Posten, manuell fortolling).
     importCost: { vatPct: 15, dutyPerKg: 31.71, fee: 278 },

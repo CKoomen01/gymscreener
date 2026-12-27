@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { SHOPS, SHOP_IDS } from '../../core/shops.js';
 import { UNKNOWN_SHIPPING } from '../../core/pricing.js';
 import { ageHours, DEAD_DAYS } from '../../core/health.js';
-import { kr, timeAgo } from '../format.js';
+import { kr, timeAgo, deliveryText } from '../format.js';
 import { PROXY_URL } from '../config.js';
 
 function shipText(s) {
@@ -71,6 +71,12 @@ export default function ShopsView({ data, settings, setSettings, openSetup }) {
                   {shipText(s)}
                   {promos?.freeShippingBanner && s.shipping.free && promos.freeShippingBanner < s.shipping.free && <div className="good small">Banner nå: gratis frakt over {kr(promos.freeShippingBanner)}</div>}
                 </dd>
+                {deliveryText(id) && (
+                  <>
+                    <dt>Leveringstid</dt>
+                    <dd>{deliveryText(id)} fra bestilling, etter butikkens egne opplysninger</dd>
+                  </>
+                )}
                 <dt>Sendes fra</dt>
                 <dd>{s.shipsFrom}</dd>
                 <dt>Medlemskap</dt>

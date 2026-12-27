@@ -4,7 +4,7 @@ import { optimizeCart, defaultUnit, planPeriods, DAILY, UNKNOWN_SHIPPING } from 
 import { flavorOk, textOk } from '../../core/rank.js';
 import { isWanted } from '../cart.js';
 import { useStored } from '../settings.js';
-import { kr, shopName, sizeLabel, linkFor, shipText, totalText } from '../format.js';
+import { kr, shopName, sizeLabel, linkFor, shipText, totalText, deliveryText } from '../format.js';
 
 const UNIT_OPTS = {
   protein: [['kgProtein', 'kg rent protein'], ['kg', 'kg pulver']],
@@ -64,10 +64,12 @@ export default function CartView({ products, settings, promos, live }) {
   const upd = (id, patch) => setNeeds((ns) => ns.map((n) => (n.id === id ? { ...n, ...patch } : n)));
 
   const label = (n) => n.name || `${CATEGORIES[n.cat].label}${n.q ? ` «${n.q}»` : ''}`;
+  // Koblingsnøkkelen kan ha endret seg siden varen ble lagt i kurven
+  const mkOf = useMemo(() => new Map(products.map((p) => [p.liveOf || p.k, p.mk])), [products]);
   const matches = (n) => (p, v) =>
     n.k
-      ? isWanted(n, p) && flavorOk(v, { groups: n.groups }) && (n.allowShort || !p.sd)
-      : p.c === n.cat && (!n.subs.length || n.subs.includes(p.sc)) && textOk(p, n.q) && flavorOk(v, { groups: n.groups }) && (n.allowShort || !p.sd);
+      ? isWanted({ ...n, mk: n.mk && (mkOf.get(n.k) || n.mk) }, p) && flavorOk(v, { groups: n.groups }) && (n.allowShort || !p.sd)
+      : !p.q && p.c === n.cat && (!n.subs.length || n.subs.includes(p.sc)) && textOk(p, n.q) && flavorOk(v, { groups: n.groups }) && (n.allowShort || !p.sd);
   const plan = useMemo(() => {
     if (!run || mode !== 'period') return null;
     const ns = needs
@@ -267,7 +269,9 @@ export default function CartView({ products, settings, promos, live }) {
             </header>
             {sol.orders.map((o) => (
               <div key={o.shop} className="order">
-                <h4>{shopName(o.shop)}</h4>
+                <h4>
+                  {shopName(o.shop)} {deliveryText(o.shop) && <span className="muted small">levering {deliveryText(o.shop)}</span>}
+                </h4>
                 <ul>
                   {o.items.map((it) => (
                     <li key={it.prod.k + it.v.id}>

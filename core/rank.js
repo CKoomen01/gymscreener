@@ -57,12 +57,13 @@ export function rankRows(products, f, settings, promos, history) {
       if (f.unit === 'gProtein' && metric !== null) metric *= 100;
     }
     const stats = history ? priceStats(history, seriesKey(prod.liveOf || prod.k, best.v.id), best.v.p) : null;
-    if (f.onlyCheap && stats?.level !== 'billig') continue;
+    if (f.onlyCheap && (stats?.level !== 'billig' || prod.q)) continue;
     rows.push({ prod, v: best.v, up: best.up, matching: vs, metric, per, qty, order, stats });
   }
   const out = mergeSame(rows);
   // Varer med gamle priser (butikken har ikke svart på over to døgn) står etter de ferske
-  const old = (r) => (r.prod.old ? 1 : 0);
+  // Varer feilsjekken har stoppet (p.q), står helt nederst
+  const old = (r) => (r.prod.q ? 2 : r.prod.old ? 1 : 0);
   if (f.sort === 'hist') {
     // Mest under egen snittpris først; varer uten nok historikk sist
     const score = (r) => (r.stats && r.stats.days >= 2 ? r.stats.vsMean : Infinity);

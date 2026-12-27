@@ -13,6 +13,12 @@ export const totalText = (o) => `${o.shippingEstimated ? 'ca. ' : ''}${kr(o.tota
 
 export const shopName = (id) => SHOPS[id]?.name || id;
 
+// «1–5 virkedager», regnet fra bestilling
+export const deliveryText = (id) => {
+  const d = SHOPS[id]?.deliveryDays;
+  return d ? `${d[0]}–${d[1]} virkedager` : null;
+};
+
 export function sizeLabel(p) {
   const parts = [];
   if (p.g) parts.push(p.g >= 1000 ? `${String(+(p.g / 1000).toFixed(2)).replace('.', ',')} kg` : `${p.g} g`);

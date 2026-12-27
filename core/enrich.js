@@ -4,25 +4,37 @@
 // Butikker som i robots.txt sier nei til at innholdet brukes i AI, eller som sperrer AI-roboter
 export const NO_AI = new Set(['xxl', 'sportylab']);
 const RETRY_DAYS = 30;
+// Økes når AI-en spørres om mer enn før, så varer den ikke fant svar på, prøves på nytt
+export const VERSION = 2;
+export const STRENGTH = { omega3: 'o3', d: 'd', magnesium: 'mg' };
+// Troverdig innhold: per dag og per kapsel (mg EPA+DHA, µg D-vitamin, mg magnesium)
+const DAY = { o3: [40, 5000], d: [1, 250], mg: [20, 800] };
+const UNIT = { o3: [20, 1500], d: [1, 500], mg: [5, 500] };
+const inside = (v, [lo, hi]) => v >= lo && v <= hi;
 
 export function needsEnrich(p) {
   if (p.bd || NO_AI.has(p.s) || !p.u) return null;
   if ((p.c === 'protein' || p.c === 'gainer') && !p.pp) return 'pp';
-  if (p.c === 'vitaminer' && !p.dd && p.cnt > 1) return 'dose';
+  if (p.c === 'vitaminer' && (!p.dd || (STRENGTH[p.sc] && !p.at?.[STRENGTH[p.sc]]))) return 'dose';
   return null;
 }
 
 // Hva som skal slås opp nå: ukjente først, protein før vitaminer, spredt på butikkene
-export function pickTodo(products, cache, { max = 48, now = Date.now(), skipShops = new Set() } = {}) {
+export function pickTodo(products, cache, { max = 160, now = Date.now(), skipShops = new Set() } = {}) {
   const byShop = new Map();
   const seen = new Set();
-  for (const want of ['pp', 'dose']) {
+  // Protein først, så varene som sammenlignes på styrke, så resten. Samme vare i to butikker leses én gang.
+  const inStock = (p) => p.v?.some((v) => v.st) !== false;
+  for (const want of ['pp', 'styrke', 'dose']) {
     for (const p of products) {
-      if (skipShops.has(p.s) || seen.has(p.u) || needsEnrich(p) !== want) continue;
+      const need = needsEnrich(p);
+      const kind = need === 'dose' && STRENGTH[p.sc] ? 'styrke' : need;
+      if (skipShops.has(p.s) || seen.has(p.u) || (p.mk && seen.has(p.mk)) || kind !== want || !inStock(p)) continue;
       const c = cache[p.u];
-      if (c && now - Date.parse(c.at) < RETRY_DAYS * 86400000) continue;
+      if (c && now - Date.parse(c.at) < RETRY_DAYS * 86400000 && (need === 'pp' || c.v === VERSION)) continue;
       seen.add(p.u);
-      (byShop.get(p.s) || byShop.set(p.s, []).get(p.s)).push({ p, want });
+      if (p.mk) seen.add(p.mk);
+      (byShop.get(p.s) || byShop.set(p.s, []).get(p.s)).push({ p, want: need });
     }
   }
   const out = [];
@@ -38,11 +50,12 @@ const norm = (s) => String(s || '').toLowerCase().replace(/[\s|]+/g, ' ').replac
 const words = { 1: 'en|ett|én|one', 2: 'to|two', 3: 'tre|three', 4: 'fire|four' };
 const hasNum = (q, n) => new RegExp(`(?<![\\d.])${String(n).replace('.', '\\.')}(?:\\.0+)?(?!\\d|\\.\\d)`).test(q) || (words[n] && new RegExp(`(?<![a-zæøå])(?:${words[n]})(?![a-zæøå])`).test(q));
 
-// answer: { proteinPer100g, proteinPerServing, servingGrams, unitsPerDay, quote }
-export function acceptAnswer(want, answer, pageText) {
-  const q = norm(answer?.quote);
-  if (q.length < 5 || !norm(pageText).includes(q)) return null;
+// answer: { proteinPer100g, proteinPerServing, servingGrams, unitsPerDay, quote, unitsInPack, packQuote, amount, amountPer, amountQuote }
+export function acceptAnswer(want, answer, pageText, sub) {
+  if (!answer) return null;
   if (want === 'pp') {
+    const q = norm(answer.quote);
+    if (q.length < 5 || !norm(pageText).includes(q)) return null;
     const a = Number(answer.proteinPer100g);
     if (a > 0) return a >= 15 && a <= 98 && hasNum(q, a) ? { pp: Math.round(a * 10) / 10 } : null;
     const s = Number(answer.proteinPerServing);
@@ -51,8 +64,26 @@ export function acceptAnswer(want, answer, pageText) {
     const v = Math.round((s / g) * 1000) / 10;
     return v >= 15 && v <= 98 ? { pp: v } : null;
   }
+  // Hvert tall må stå i sitt eget sitat, og sitatet må finnes på siden
+  const page = norm(pageText);
+  const quoted = (text, n) => {
+    const x = norm(text);
+    return x.length >= 3 && page.includes(x) && hasNum(x, n);
+  };
+  const out = {};
   const u = Number(answer.unitsPerDay);
-  return Number.isInteger(u) && u >= 1 && u <= 12 && hasNum(q, u) ? { upd: u } : null;
+  if (Number.isInteger(u) && u >= 1 && u <= 12 && quoted(answer.quote, u)) out.upd = u;
+  const n = Number(answer.unitsInPack);
+  if (Number.isInteger(n) && n >= 10 && n <= 1000 && quoted(answer.packQuote, n)) out.cnt = n;
+  const a = Number(answer.amount);
+  const key = STRENGTH[sub];
+  if (key && a > 0 && ['dag', 'enhet'].includes(answer.amountPer) && quoted(answer.amountQuote, a)) {
+    const ie = key === 'd' && /\b(?:ie|iu)\b|\d(?:ie|iu)/.test(norm(answer.amountQuote));
+    const v = ie ? a / 40 : a;
+    // Helsepåstanden «ved et daglig inntak på 250 mg EPA og DHA» er ikke innholdet
+    if (inside(v, answer.amountPer === 'dag' ? DAY[key] : UNIT[key]) && !/inntak|oppnås/.test(norm(answer.amountQuote))) Object.assign(out, { am: v, per: answer.amountPer });
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 export function applyEnrich(products, cache) {
@@ -64,11 +95,32 @@ export function applyEnrich(products, cache) {
       p.pp = c.pp;
       p.ppFrom = 'ai';
       n++;
-    } else if (want === 'dose' && c.upd) {
-      p.upd = c.upd;
-      p.dd = Math.floor(p.cnt / c.upd);
-      p.ddFrom = 'ai';
-      n++;
+    } else if (want === 'dose') {
+      let hit = false;
+      if (!p.cnt && !p.g && c.cnt) {
+        p.cnt = c.cnt;
+        p.cu = p.cu || 'kapsler';
+        p.cntFrom = 'ai';
+        hit = true;
+      }
+      const upd = p.upd || c.upd;
+      if (!p.dd && upd && p.cnt >= upd) {
+        p.upd = upd;
+        p.dd = Math.floor(p.cnt / upd);
+        p.ddFrom = 'ai';
+        hit = true;
+      }
+      const key = STRENGTH[p.sc];
+      if (key && c.am && !p.at?.[key]) {
+        const total = c.per === 'dag' ? p.dd && c.am * p.dd : p.cnt && c.am * p.cnt;
+        if (total) {
+          p.at = { ...(p.at || {}), [key]: Math.round(total) };
+          p.atFrom = 'ai';
+          if (p.dd && !p.ad?.[key]) p.ad = { ...(p.ad || {}), [key]: Math.round((total / p.dd) * 10) / 10 };
+          hit = true;
+        }
+      }
+      if (hit) n++;
     }
   }
   return n;
@@ -76,7 +128,7 @@ export function applyEnrich(products, cache) {
 
 // Bare delene av siden som handler om innhold og dosering, så spørsmålet til AI-en blir kort
 export function relevantText(text, want) {
-  const re = want === 'pp' ? /protein|næringsinn|per 100|pr\.? 100/gi : /dagsdose|døgndose|dosering|daglig|per dag|om dagen|anbefal|bruk:|serving/gi;
+  const re = want === 'pp' ? /protein|næringsinn|per 100|pr\.? 100/gi : /dagsdose|døgndose|dosering|daglig|per dag|om dagen|anbefal|bruk:|serving|innhold|\bEPA\b|\bDHA\b|\d+ ?(?:kapsler|tabletter|caps|tabs|stk)/gi;
   const spans = [];
   for (const m of text.matchAll(re)) {
     const a = Math.max(0, m.index - 250);
@@ -85,5 +137,5 @@ export function relevantText(text, want) {
     if (last && a <= last[1]) last[1] = b;
     else spans.push([a, b]);
   }
-  return spans.map(([a, b]) => text.slice(a, b)).join('\n…\n').slice(0, 6000);
+  return spans.map(([a, b]) => text.slice(a, b)).join('\n…\n').slice(0, 5000);
 }

@@ -22,6 +22,10 @@ on:
         description: 'Send en test-e-post med status for «Mine varsler»'
         type: boolean
         default: false
+      test_weekly:
+        description: 'Send ukesmeldingen om den faste kurven som en test'
+        type: boolean
+        default: false
   push:
     branches: [main]
 
@@ -37,7 +41,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     env:
       PREV_DATA_URL: https://ckoomen01.github.io/gymscreener/data/products.json
     steps:
@@ -74,10 +78,10 @@ jobs:
             echo "Ingen data-gren ennå"
             echo "exists=0" >> "$GITHUB_OUTPUT"
           fi
-      - name: Fyll inn manglende proteininnhold og dagsdose
+      - name: Fyll inn manglende innhold og kjør feilsjekk
         if: steps.scan.outcome == 'success'
         continue-on-error: true
-        timeout-minutes: 7
+        timeout-minutes: 14
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: node scripts/enrich.mjs
@@ -102,6 +106,16 @@ jobs:
           ALERT_TO: ${{ secrets.ALERT_TO }}
           WATCHLIST: ${{ secrets.WATCHLIST }}
         run: node scripts/watch.mjs ${{ (github.event_name == 'workflow_dispatch' && inputs.test_watch) && '--test' || '' }}
+      - name: Ukesmelding om den faste kurven
+        if: steps.scan.outcome == 'success' || (github.event_name == 'workflow_dispatch' && inputs.test_weekly)
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_TO: ${{ secrets.ALERT_TO }}
+          WEEKLY_PICKS: ${{ vars.WEEKLY_PICKS }}
+        run: node scripts/weekly.mjs ${{ (github.event_name == 'workflow_dispatch' && inputs.test_weekly) && '--test' || '' }}
       - name: Oppdater og lagre prishistorikk
         if: steps.scan.outcome == 'success'
         env:

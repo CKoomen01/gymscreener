@@ -4,6 +4,7 @@ import { classify } from '../core/normalize.js';
 import { rankRows, textOk } from '../core/rank.js';
 import { optimizeCart } from '../core/pricing.js';
 import { deadShops } from '../core/health.js';
+import { rekey } from '../core/match.js';
 import { applyPrices } from '../core/agentPrices.js';
 import { isWanted } from '../src/cart.js';
 
@@ -67,5 +68,6 @@ test('butikk uten priser på over to uker tas ut', () => {
 test('beholdte Tights-varer får koblingsnøkkel med kategori', () => {
   const p = { ...prod({ s: 'tights', n: 'ON Creatine Powder 317g', g: 317, v: [v(249)] }), k: 'tights:1', mk: '|on creatine|300' };
   const [out] = applyPrices({ id: 'tights', url: '' }, [p], { items: [{ id: '1', p: 200 }] }, () => []);
+  rekey([out]); // skannet lager nøklene samlet, etter at alle butikker er hentet
   assert.match(out.mk, /^kreatin:/);
 });

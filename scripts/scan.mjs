@@ -7,7 +7,8 @@ import { SHOP_IDS } from '../core/shops.js';
 import { normalize } from '../core/normalize.js';
 import { mapLimit, sleep } from '../core/util.js';
 import { applyPrices, isFresh } from '../core/agentPrices.js';
-import { unifyKeys } from '../core/match.js';
+import { rekey, unifyKeys } from '../core/match.js';
+import { fillFromOthers } from '../core/fill.js';
 import { shopWithId, scraperFor, scanPromos } from '../scrapers/index.js';
 
 const OUT = new URL('../public/data/products.json', import.meta.url);
@@ -188,33 +189,18 @@ async function main() {
     }
   }
 
+  console.log(`Merke lest fra navnet: ${rekey(products)} varer`);
   console.log(`Koblet med strekkode: ${unifyKeys(products)} nøkler`);
 
-  // Samme produkt har samme næringsinnhold i alle butikker: fyll inn manglende protein fra en annen butikk
-  const nutrition = new Map();
-  const baseKey = (p) => (p.mk ? p.mk.split('|').slice(0, 2).join('|') : null);
+  // Verdier som ble fylt inn forrige gang (beholdte varer), regnes ut på nytt
   for (const p of products) {
-    const k = baseKey(p);
-    if (!k || k.endsWith('|')) continue;
-    if (p.pp && !p.ppFrom) (nutrition.get(k) || nutrition.set(k, { pp: [], pu: [] }).get(k)).pp.push(p.pp);
-    if (p.pu && !p.puFrom) (nutrition.get(k) || nutrition.set(k, { pp: [], pu: [] }).get(k)).pu.push(p.pu);
+    if (p.ppFrom === 'match') { p.pp = null; delete p.ppFrom; }
+    if (p.puFrom) { p.pu = null; delete p.puFrom; }
+    if (p.ddFrom === 'match') { p.dd = null; p.upd = null; delete p.ddFrom; }
+    if (p.atFrom === 'match') { delete p.at; delete p.atFrom; }
   }
-  const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
-  let filled = 0;
-  for (const p of products) {
-    const n = nutrition.get(baseKey(p));
-    if (!n) continue;
-    if (!p.pp && n.pp.length && !p.bd && ['protein', 'gainer', 'barer', 'drikke'].includes(p.c)) {
-      p.pp = median(n.pp);
-      p.ppFrom = 'match';
-      filled++;
-    }
-    if (!p.pu && n.pu.length && (p.c === 'barer' || p.c === 'drikke')) {
-      p.pu = median(n.pu);
-      p.puFrom = 'match';
-    }
-  }
-  console.log(`Proteininnhold fylt inn fra samme produkt i annen butikk: ${filled}`);
+  const n = fillFromOthers(products);
+  console.log(`Fylt inn fra samme vare i annen butikk: protein ${n.protein}, dagsdose ${n.dose}, styrke ${n.styrke}`);
 
   await mkdir(new URL('../public/data/', import.meta.url), { recursive: true });
   const data = { generatedAt: new Date().toISOString(), seconds: Math.round((Date.now() - started) / 1000), shops, products };

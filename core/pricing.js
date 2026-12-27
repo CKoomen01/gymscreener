@@ -125,6 +125,19 @@ export function orderTotal(shopId, lines, settings, promos) {
   };
 }
 
+// Virkestoff i hele pakken (mg EPA+DHA, mg magnesium, µg D-vitamin). 0 når det er ukjent.
+const actives = (prod, k) => prod.at?.[k] || (prod.ad?.[k] && prod.dd ? prod.ad[k] * prod.dd : 0);
+
+// D-vitamin per dag (eller per kapsel når dosen er ukjent) over øvre trygge grense for voksne
+export const overSafeD = (prod) => (prod.ad?.d || (prod.cnt && prod.at?.d ? prod.at.d / prod.cnt : 0)) > 100;
+
+// Typer der styrken avgjør hva du får for pengene
+export const STRENGTH_UNIT = { omega3: 'gO3', magnesium: 'gMg', d: 'mgD' };
+const STRENGTH_UNITS = new Set(Object.values(STRENGTH_UNIT));
+// Enhetene som gir mening når akkurat disse typene er valgt
+export const unitsFor = (cat, subs = []) => CAT_UNITS[cat].filter((u) => !STRENGTH_UNITS.has(u) || (subs.length === 1 && STRENGTH_UNIT[subs[0]] === u));
+export const bestUnit = (cat, subs = []) => (cat === 'vitaminer' && subs.length === 1 && STRENGTH_UNIT[subs[0]]) || defaultUnit(cat);
+
 // Mengde én pakke leverer, i valgt enhet
 export function amountPerPackage(prod, unit) {
   if (unit === 'pk') return 1; // hele pakker av en bestemt vare
@@ -143,14 +156,19 @@ export function amountPerPackage(prod, unit) {
     case 'doser':
       return prod.dd || null;
     case 'gO3':
-      // Gram EPA+DHA i pakken: innhold per dag × antall dagsdoser
-      return prod.ad?.o3 && prod.dd ? (prod.ad.o3 * prod.dd) / 1000 : null;
+      // Gram EPA+DHA i hele pakken
+      return actives(prod, 'o3') / 1000 || null;
+    case 'gMg':
+      return actives(prod, 'mg') / 1000 || null;
+    case 'mgD':
+      // Megadoser over trygg grense (100 µg per dag) rangeres ikke, selv om de er billige per mg
+      return overSafeD(prod) ? null : actives(prod, 'd') / 1000 || null;
     default:
       return null;
   }
 }
 
-export const UNIT_LABEL = { kg: 'kr/kg', kgProtein: 'kr/kg protein', kgActive: 'kr/kg kreatin', stk: 'kr/stk', gProtein: 'kr/100 g protein', doser: 'kr/dagsdose', gO3: 'kr/g EPA+DHA', pk: 'kr/pakke' };
+export const UNIT_LABEL = { kg: 'kr/kg', kgProtein: 'kr/kg protein', kgActive: 'kr/kg kreatin', stk: 'kr/stk', gProtein: 'kr/100 g protein', doser: 'kr/dagsdose', gO3: 'kr/g EPA+DHA', gMg: 'kr/g magnesium', mgD: 'kr/mg D-vitamin', pk: 'kr/pakke' };
 
 // Enheter som gir mening per kategori (første = standard i rangeringen)
 export const CAT_UNITS = {
@@ -162,7 +180,7 @@ export const CAT_UNITS = {
   karbo: ['kg'],
   barer: ['stk', 'gProtein'],
   drikke: ['stk', 'gProtein'],
-  vitaminer: ['doser', 'stk', 'gO3'],
+  vitaminer: ['gO3', 'gMg', 'mgD', 'doser', 'stk'],
 };
 
 export function defaultUnit(cat) {

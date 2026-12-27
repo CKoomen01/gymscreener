@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { CATEGORIES, SUBCATEGORIES } from '../../core/normalize.js';
-import { CAT_UNITS, UNIT_LABEL, defaultUnit } from '../../core/pricing.js';
+import { unitsFor, bestUnit, UNIT_LABEL, defaultUnit } from '../../core/pricing.js';
 import { evaluate, MIN_DAYS_LOWEST } from '../../core/watch.js';
 import { osloDate } from '../../core/history.js';
 import { newId, useWatches, watchCode } from '../watches.js';
@@ -56,7 +56,7 @@ export default function WatchView({ products, history, goTo }) {
               </option>
             ))}
           </select>
-          <select value={sub} onChange={(e) => setSub(e.target.value)} aria-label="Type">
+          <select value={sub} onChange={(e) => { setSub(e.target.value); setUnit(bestUnit(cat, e.target.value ? [e.target.value] : [])); }} aria-label="Type">
             <option value="">Alle typer</option>
             {Object.entries(SUBCATEGORIES[cat]).map(([id, l]) => (
               <option key={id} value={id}>
@@ -67,7 +67,7 @@ export default function WatchView({ products, history, goTo }) {
           <span>under</span>
           <input inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} placeholder="f.eks. 300" aria-label="Målpris" />
           <select value={unit} onChange={(e) => setUnit(e.target.value)} aria-label="Enhet">
-            {CAT_UNITS[cat].filter((u) => u !== 'gO3' || sub === 'omega3').map((u) => (
+            {unitsFor(cat, sub ? [sub] : []).map((u) => (
               <option key={u} value={u}>
                 {UNIT_LABEL[u]}
               </option>
