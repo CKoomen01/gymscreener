@@ -97,3 +97,14 @@ test('AI-lest PWO: fyller hull, men blander ikke ulike porsjonsstørrelser', () 
   const l = [{ ...p, k: 'apex:1', s: 'apex', u: 'https://x', v: [{ id: '1', st: 1, p: 1 }] }, { ...p, k: 'apex:2', s: 'apex', u: 'https://x', cnt: 100, cu: 'kapsler', v: [{ id: '1', st: 1, p: 1 }] }];
   assert.deepEqual(pickTodo(l, {}, 10).map((x) => [x.p.k, x.want]), [['apex:1', 'pwo']]);
 });
+
+test('PWO: én butikk oppgir liten skje, de andre hel dose', () => {
+  const full = { n: 25, caf: 300, cit: 2010, ba: 4000, t: 1 };
+  const l = [
+    { c: 'pwo', mk: 'pwo:swedish|butcher pre pwo workout|450', g: 425, pw: { n: 98, caf: 100, cit: 503, ba: 1000, t: 1 } },
+    { c: 'pwo', mk: 'pwo:swedish|butcher pwo|450', g: 425, pw: full },
+    { c: 'pwo', mk: 'pwo:swedish|grinder pwo|450', g: 425, pw: { n: 98, caf: 100, cit: 503, ba: 1000, t: 1 } },
+  ];
+  settlePwo(l);
+  assert.deepEqual([l[0].pw.n, l[0].pw.ba, l[0].pwFrom, l[2].pw.n], [25, 4000, 'match', 98]);
+});

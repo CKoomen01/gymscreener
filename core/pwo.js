@@ -199,6 +199,14 @@ export function fullDoses(pw) {
 
 // Samme vare har samme innhold i alle butikker. Tall fra en innholdstabell går foran tall fra omtalen.
 // Porsjoner regnes om etter vekten når pakkene er ulike.
+// «the butcher pre pwo workout» og «butcher pwo» er samme vare: ordene for selve varetypen teller ikke
+function family(p) {
+  if (p.c !== 'pwo' || !p.mk || p.bd) return null;
+  const [brand, words] = p.mk.split('|');
+  const w = (words || '').split(' ').filter((x) => x && !/^(?:pwo|pre|workout|preworkout|powder|pulver|mr|\d+|servings?|serveringer|porsjoner)$/.test(x));
+  return w.length ? `${brand.replace(/\s/g, '')}|${w.join(' ')}` : words ? `${brand.replace(/\s/g, '')}|${words}` : null;
+}
+
 export function settlePwo(products) {
   const groups = new Map();
   for (const p of products) {
@@ -206,19 +214,24 @@ export function settlePwo(products) {
       delete p.pw;
       delete p.pwFrom;
     }
-    const k = p.c === 'pwo' && p.mk && !p.bd ? p.mk.split('|').slice(0, 2).join('|') : null;
-    if (k && !k.endsWith('|')) (groups.get(k) || groups.set(k, []).get(k)).push(p);
+    const k = family(p);
+    if (k) (groups.get(k) || groups.set(k, []).get(k)).push(p);
   }
   let n = 0;
   for (const l of groups.values()) {
     const known = l.filter((p) => isKnown(p.pw));
-    const src = known.find((p) => p.pw.t && p.pwFrom !== 'ai') || known.find((p) => p.pwFrom !== 'ai') || known[0];
+    // Er butikkene uenige, gjelder tallene flest har. Oppgir en butikk én liten skje i stedet for hel dose, gjelder den hele dosen.
+    const votes = (p) => known.filter((q) => Math.abs(cover(q.pw) - cover(p.pw)) <= 0.1).length;
+    known.sort((a, b) => votes(b) - votes(a) || (Math.abs(cover(a.pw) - cover(b.pw)) > 0.1 ? cover(b.pw) - cover(a.pw) : 0));
+    const agree = known.filter((p) => Math.abs(cover(p.pw) - cover(known[0].pw)) <= 0.1);
+    const src = agree.find((p) => p.pw.t && p.pwFrom !== 'ai') || agree.find((p) => p.pwFrom !== 'ai') || agree[0];
     if (!src) continue;
     // Oppgir én butikk at citrullinmalaten er 1:1, gjelder det for alle
     const low = Math.min(...known.map((p) => p.pw.cit));
     for (const p of known) if (p.pw.cit > low && Math.abs(low / p.pw.cit - 0.55 / 0.67) < 0.01) p.pw = { ...p.pw, cit: low };
     for (const p of l) {
-      if (p === src || p.pw?.t || (isKnown(p.pw) && !src.pw.t)) continue;
+      const off = isKnown(p.pw) && Math.abs(cover(p.pw) - cover(src.pw)) > 0.1;
+      if (p === src || (!off && (p.pw?.t || (isKnown(p.pw) && !src.pw.t)))) continue;
       const size = p.mk === src.mk ? src.pw.n : p.g && src.g ? Math.floor((src.pw.n * p.g) / src.g + 0.05) : null;
       if (!size) continue;
       const { caf, cit, ba, free } = src.pw;
