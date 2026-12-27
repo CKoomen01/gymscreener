@@ -85,6 +85,12 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: node scripts/enrich.mjs
+      # Ny kode uten skann: regn om lagrede data (uten AI-nøkkel hentes ingenting fra butikkene)
+      - name: Regn om lagrede data
+        if: steps.scan.outcome == 'skipped'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: node scripts/enrich.mjs
       # Etter skannet, før historikken oppdateres: varsle på e-post om varer som har falt 40 % eller mer
       - name: Prisfall-varsel
         if: steps.scan.outcome == 'success' || (github.event_name == 'workflow_dispatch' && (inputs.test_alert || inputs.test_basket))

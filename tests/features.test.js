@@ -107,4 +107,8 @@ test('PWO: én butikk oppgir liten skje, de andre hel dose', () => {
   ];
   settlePwo(l);
   assert.deepEqual([l[0].pw.n, l[0].pw.ba, l[0].pwFrom, l[2].pw.n], [25, 4000, 'match', 98]);
+  // Tabell uten citrullin fylles fra en butikk som oppgir alt
+  const s = [{ c: 'pwo', mk: 'pwo:elit|savage pwo|300', g: 300, pw: { n: 25, caf: 300, ba: 3500, t: 1 } }, { c: 'pwo', mk: 'pwo:elit|savage pwo|300', g: 300, pw: { n: 25, caf: 300, cit: 2680, ba: 3500 } }];
+  settlePwo(s);
+  assert.equal(s[0].pw.cit, 2680);
 });

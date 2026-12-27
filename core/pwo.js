@@ -231,7 +231,7 @@ export function settlePwo(products) {
     for (const p of known) if (p.pw.cit > low && Math.abs(low / p.pw.cit - 0.55 / 0.67) < 0.01) p.pw = { ...p.pw, cit: low };
     for (const p of l) {
       const off = isKnown(p.pw) && Math.abs(cover(p.pw) - cover(src.pw)) > 0.1;
-      if (p === src || (!off && (p.pw?.t || (isKnown(p.pw) && !src.pw.t)))) continue;
+      if (p === src || (isKnown(p.pw) && !off && (p.pw.t || !src.pw.t))) continue;
       const size = p.mk === src.mk ? src.pw.n : p.g && src.g ? Math.floor((src.pw.n * p.g) / src.g + 0.05) : null;
       if (!size) continue;
       const { caf, cit, ba, free } = src.pw;
