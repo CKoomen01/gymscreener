@@ -8,7 +8,7 @@ import { acceptAnswer, applyEnrich, needsEnrich, VERSION } from '../core/enrich.
 import { amountPerPackage, bestUnit, perUnit, unitsFor } from '../core/pricing.js';
 import { findDrops } from '../core/alerts.js';
 import { rankRows } from '../core/rank.js';
-import { dosing, perUnitFrom, targetGroup } from '../core/dosing.js';
+import { amountPerDay, dosing, perUnitFrom, targetGroup } from '../core/dosing.js';
 import { SHOPS, SHOP_IDS } from '../core/shops.js';
 import { needsFor } from '../src/components/planItems.js';
 import { isDue, verdict, weekId, weeklyReport } from '../core/weekly.js';
@@ -194,4 +194,10 @@ test('omega-3: tabell hos én butikk går foran prosenten i navnet hos de andre'
   rekey(alene);
   fillFromOthers(alene);
   assert.deepEqual([alene[0].at.o3, alene[0].atFrom], [31500, 'navn']);
+});
+
+test('pulver: voksendosen går foran barnedosene', () => {
+  const t = 'Anbefalt døgndose Småbarn 1-3 år: ¼ ts (<1 g) Barn 3-11 år: ½ ts (1,5 g) Ungdom 11-18 år: 1 strøken ts (3 g) Voksne fra 18 år: 1 toppet ts (4 g).';
+  assert.equal(amountPerDay(t, 'g'), 4);
+  assert.equal(amountPerDay('Dosering: 1 måleskje (ca. 5 g) daglig', 'g'), 5);
 });

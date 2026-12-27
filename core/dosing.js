@@ -242,6 +242,8 @@ export function amountPerDay(text, unit) {
   const t = noAges(clean(text).toLowerCase());
   const U = unit === 'ml' ? String.raw`ml\b` : String.raw`(?:g|gr|gram)\b`;
   const tries = [
+    // «Småbarn: ¼ ts (<1 g) … Voksne fra 18 år: 1 toppet ts (4 g)»: voksendosen går foran barnedosene
+    new RegExp(`voksne?\\b[^.\\d|]{0,25}?:\\s*(?:\\d{1,2}\\s*[^.\\d|]{0,25}?\\(\\s*(?:ca\\.?\\s*)?)?${AMOUNT}${U}`),
     new RegExp(`${DOSE_WORD}[^.\\d]{0,60}?voksne?\\b[^.\\d]{0,30}?${AMOUNT}${U}`),
     new RegExp(`${DOSE_WORD}[^.\\d]{0,45}?${AMOUNT}${U}`),
     // «1 måleskje (ca. 5 g)», «1 porsjon = 10 g», «en teskje (5 ml)»
