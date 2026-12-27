@@ -197,7 +197,7 @@ async function main() {
     if (p.ppFrom === 'match') { p.pp = null; delete p.ppFrom; }
     if (p.puFrom) { p.pu = null; delete p.puFrom; }
     if (p.ddFrom === 'match') { p.dd = null; p.upd = null; delete p.ddFrom; }
-    if (p.atFrom) {
+    if (p.atFrom && p.atFrom !== 'navn') {
       for (const k of ['o3', 'd', 'mg']) if (p.ad && p.at?.[k]) delete p.ad[k];
       delete p.at;
       delete p.atFrom;

@@ -342,6 +342,7 @@ export function matchKey(brand, name, flavorWords, grams, count) {
   const brandWords = `${b} ${slug(brand || '')}`.replace(/[^a-z0-9 ]/g, ' ').split(/\s+/);
   for (const bw of brandWords) if (bw.length > 2) n = n.replace(new RegExp(`\\b${bw}\\b`, 'g'), ' ');
   n = n.replace(/\b(nutrition|sports?nutrition|supplements)\b/g, ' ');
+  n = n.replace(/(\d)\s+(mg|mcg)\b/g, '$1$2'); // «1000 mg» og «1000mg» er det samme
   const tokens = n.replace(NOISE, ' ').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((x) => x.length > 1);
   let uniq = [...new Set(tokens)].sort();
   // Bare allmenne ord i navnet («Cream of Rice», «Protein Cookie Dough»): bruk ordene som skiller varene,

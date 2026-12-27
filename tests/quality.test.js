@@ -183,3 +183,15 @@ test('ulik styrke for samme vare: siden går foran AI, og uenige AI-tall fjernes
   settleStrength(b);
   assert.deepEqual(b.map((p) => p.at.o3), [undefined, undefined]);
 });
+
+test('omega-3: tabell hos én butikk går foran prosenten i navnet hos de andre', () => {
+  const o = (s, n, cnt, u) => prod({ s, n, b: 'Star Nutrition', cnt, dd: cnt, at: { o3: u * cnt }, ad: { o3: u } });
+  const l = [o('a', 'Ultimate Omega-3, 90 kapsler, 35 % 1000mg', 90, 260), o('b', 'Star Nutrition | Ultimate Omega-3 35% 1000mg | 90 kapsler', 90, 350), o('c', '3 x Ultimate Omega-3 35% 1000 mg, 90 kapsler', 270, 350)];
+  rekey(l);
+  fillFromOthers(l);
+  assert.deepEqual(l.map((p) => [p.at.o3 / p.cnt, p.ad.o3, p.atFrom]), [[260, 260, undefined], [260, 260, 'match'], [260, 260, 'match']]);
+  const alene = [o('b', 'Omega-3 35% 1000mg', 90, 350)];
+  rekey(alene);
+  fillFromOthers(alene);
+  assert.deepEqual([alene[0].at.o3, alene[0].atFrom], [31500, 'navn']);
+});

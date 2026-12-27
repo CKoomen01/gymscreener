@@ -78,7 +78,7 @@ export default function ProductCard({ rank, row, unit, qtyMode, live, ship }) {
   const { prod, v, up, matching, metric, order, qty } = row;
   const orig = prod.liveOf || prod.k;
   const busy = live?.busy?.has(orig);
-  const aiAt = prod.atFrom === 'ai' ? ' (AI-lest)' : '';
+  const aiAt = prod.atFrom === 'ai' ? ' (AI-lest)' : prod.atFrom === 'navn' ? ' (anslått fra navnet)' : '';
   const others = matching.filter((x) => x !== v && x.f);
   return (
     <li className={`card ${v.st ? '' : 'out'}`}>

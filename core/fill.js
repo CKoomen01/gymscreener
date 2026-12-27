@@ -1,7 +1,7 @@
 // Samme produkt har samme innhold i alle butikker: fyll inn det én butikk mangler, fra en annen.
 // Strekkode/navn kobler hele varen (mk). Uten størrelsen kobles også ulike pakninger av samme vare.
 
-import { multiple } from './dosing.js';
+import { multiple, strengthInName } from './dosing.js';
 
 const base = (p) => {
   const k = p.mk ? p.mk.split('|').slice(0, 2).join('|') : null;
@@ -34,10 +34,18 @@ export function settleStrength(products) {
     n++;
   };
   for (const l of groups.values()) {
-    const page = l.filter((x) => x.p.atFrom !== 'ai');
+    // Tall regnet ut fra prosenten i navnet er anslag og må vike for tall fra en innholdstabell
+    for (const x of l) if (!x.p.atFrom && x.key === 'o3' && Math.abs(x.u / (strengthInName(x.p.n) || Infinity) - 1) < 0.02) x.p.atFrom = 'navn';
+    const page = l.filter((x) => x.p.atFrom !== 'ai' && x.p.atFrom !== 'navn');
     // Fasit: laveste sidetall. Bare mellom ulike butikker, for én butikk kan ha to varianter med nesten samme navn.
     const low = page.length ? page.reduce((a, b) => (b.u < a.u ? b : a)) : null;
     for (const x of page) if (x.p.s !== low.p.s && multiple(x.u, low.u)) set(x, low.u);
+    if (low) {
+      for (const x of l.filter((y) => y.p.atFrom === 'navn')) {
+        set(x, low.u);
+        x.p.atFrom = 'match';
+      }
+    }
     const ai = l.filter((x) => x.p.atFrom === 'ai');
     if (!ai.length) continue;
     const lo = Math.min(...ai.map((x) => x.u));

@@ -24,6 +24,12 @@ function ctxFor(proxy) {
   };
 }
 
+// Skannet har sammenlignet styrken mellom butikkene, så det går foran når pakken er den samme
+const strengthOf = (p, prod) => {
+  const src = prod.at && prod.cnt === p.cnt ? prod : p.at ? p : prod;
+  return { ad: src.ad ?? p.ad ?? prod.ad, at: src.at, atFrom: src.atFrom };
+};
+
 // Oppdaterer ett produkt. Returnerer nye normaliserte produkter (kan være flere størrelser).
 export async function refreshProduct(prod, proxy) {
   const shop = { id: prod.s, ...SHOPS[prod.s] };
@@ -35,7 +41,7 @@ export async function refreshProduct(prod, proxy) {
   if (!fresh) return null;
   const list = normalize(fresh);
   // Behold kategori/næring fra full skann hvis live-data mangler det (f.eks. uten næringstabell)
-  return list.map((p) => ({ ...p, c: p.c || prod.c, sc: p.sc || prod.sc, pp: p.pp ?? prod.pp, pu: p.pu ?? prod.pu, ag: p.ag ?? prod.ag, dd: p.dd ?? prod.dd, upd: p.upd ?? prod.upd, ad: p.ad ?? prod.ad, at: p.at ?? prod.at, atFrom: p.at ? undefined : prod.atFrom, b: prod.b || p.b, q: prod.q, tg: p.tg ?? prod.tg, ppFrom: p.pp ? undefined : prod.ppFrom, ddFrom: p.dd ? undefined : prod.ddFrom, mk: p.k === prod.k ? prod.mk : p.mk, live: Date.now() }));
+  return list.map((p) => ({ ...p, c: p.c || prod.c, sc: p.sc || prod.sc, pp: p.pp ?? prod.pp, pu: p.pu ?? prod.pu, ag: p.ag ?? prod.ag, dd: p.dd ?? prod.dd, upd: p.upd ?? prod.upd, ...strengthOf(p, prod), b: prod.b || p.b, q: prod.q, tg: p.tg ?? prod.tg, ppFrom: p.pp ? undefined : prod.ppFrom, ddFrom: p.dd ? undefined : prod.ddFrom, mk: p.k === prod.k ? prod.mk : p.mk, live: Date.now() }));
 }
 
 export async function proxyHealthy(proxy) {

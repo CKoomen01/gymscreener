@@ -170,13 +170,16 @@ export function epaDhaPerDay(text, name, upd) {
   const pick = cands.find((c) => c.explicit) || cands[0];
   if (pick) return pick.v;
   // Navn som «Omega-3 35% 1000mg»: andel av fiskeoljen per kapsel
+  const nm = upd ? strengthInName(name) : null;
+  return nm ? nm * (upd === PER_UNIT ? 1 : upd) : null;
+}
+
+// «Omega-3 35% 1000mg» → 350. Prosenten gjelder all omega-3, så EPA+DHA er litt lavere: bare et anslag.
+export function strengthInName(name) {
   const nm = String(name || '').match(/(\d{2})\s*%.{0,20}?(\d{3,4})\s*mg|(\d{3,4})\s*mg.{0,20}?(\d{2})\s*%/i);
-  if (nm && upd) {
-    const pct = Number(nm[1] || nm[4]);
-    const mg = Number(nm[2] || nm[3]);
-    if (pct >= 15 && pct <= 95) return ((mg * pct) / 100) * (upd === PER_UNIT ? 1 : upd);
-  }
-  return null;
+  if (!nm) return null;
+  const pct = Number(nm[1] || nm[4]);
+  return pct >= 15 && pct <= 95 ? (Number(nm[2] || nm[3]) * pct) / 100 : null;
 }
 
 export function vitaminDPerDay(text, upd, name) {
