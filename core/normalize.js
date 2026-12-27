@@ -85,7 +85,7 @@ const COUNT_RE = /(?<![a-zæøå])(\d{1,4})[\s-]*(?:(?:myke|veganske|vegetabilsk
 
 export function parseCount(text) {
   // Tallet i «Omega 3 Gummies», «D3 kapsler» og «B12 tabletter» er ikke antallet
-  const t = String(text || '').replace(/omega[\s-]*3(?:[\s,-]*6)?(?:[\s,-]*(?:og\s*)?-?9)?/gi, 'omega');
+  const t = String(text || '').replace(/omega[\s-]*3(?!\d)(?:[\s,-]*6(?!\d))?(?:[\s,-]*(?:og\s*)?-?9(?!\d))?/gi, 'omega');
   let m = t.match(/(\d{1,3})\s*[x×]\s*\d+(?:[.,]\d+)?\s*(g|ml|cl)\b/i) || t.match(/(?:^|[\s:&])(\d{1,2})\s*[x×]\s+.{0,40}?\d+(?:[.,]\d+)?\s*(g|ml|cl)\b/i);
   if (m) return { count: Number(m[1]), unit: 'stk' };
   // «38g x12», «55 g x 12»

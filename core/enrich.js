@@ -3,11 +3,11 @@
 
 // Butikker som i robots.txt sier nei til at innholdet brukes i AI, eller som sperrer AI-roboter
 export const NO_AI = new Set(['xxl', 'sportylab']);
-import { nameConflict } from './dosing.js';
+import { nameConflict, perUnitFrom } from './dosing.js';
 
 const RETRY_DAYS = 30;
 // Økes når AI-en spørres om mer enn før, så varer den ikke fant svar på, prøves på nytt
-export const VERSION = 3;
+export const VERSION = 4;
 export const STRENGTH = { omega3: 'o3', d: 'd', magnesium: 'mg' };
 // Troverdig innhold: per dag og per kapsel (mg EPA+DHA, µg D-vitamin, mg magnesium)
 const DAY = { o3: [40, 5000], d: [1, 250], mg: [20, 800] };
@@ -94,6 +94,9 @@ export function acceptAnswer(want, answer, pageText, sub) {
     // Helsepåstanden «ved et daglig inntak på 250 mg EPA og DHA» er ikke innholdet
     if (inside(v, answer.amountPer === 'dag' ? DAY[key] : UNIT[key]) && !/inntak|oppnås/.test(norm(answer.amountQuote))) Object.assign(out, { am: v, per: answer.amountPer });
   }
+  // Står innholdet i en tydelig tabell («| 2 kapsler | 3 kapsler |»), er det sikrere enn AI-ens tolkning
+  const direct = key ? perUnitFrom(pageText, sub) : null;
+  if (direct) Object.assign(out, { am: direct, per: 'enhet' });
   return Object.keys(out).length ? out : null;
 }
 

@@ -1,6 +1,8 @@
 // Samme produkt har samme innhold i alle butikker: fyll inn det én butikk mangler, fra en annen.
 // Strekkode/navn kobler hele varen (mk). Uten størrelsen kobles også ulike pakninger av samme vare.
 
+import { multiple } from './dosing.js';
+
 const base = (p) => {
   const k = p.mk ? p.mk.split('|').slice(0, 2).join('|') : null;
   return k && !k.endsWith('|') ? k : null;
@@ -10,8 +12,47 @@ const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 const agreed = (a) => (a?.length && Math.max(...a) <= Math.min(...a) * 1.1 ? median(a) : null);
 const STRENGTH = { omega3: 'o3', d: 'd', magnesium: 'mg' };
 
+// Ulik styrke for samme vare: siden går foran AI, og en dose forvekslet med én kapsel rettes til den laveste.
+// Er kildene uenige på en annen måte, fjernes AI-tallene.
+export function settleStrength(products) {
+  const groups = new Map();
+  for (const p of products) {
+    const key = STRENGTH[p.sc];
+    const k = base(p);
+    if (p.c === 'vitaminer' && key && k && p.at?.[key] && p.cnt && !p.bd) (groups.get(k) || groups.set(k, []).get(k)).push({ p, key, u: p.at[key] / p.cnt });
+  }
+  let n = 0;
+  const set = ({ p, key }, u) => {
+    if (p.ad?.[key]) delete p.ad[key];
+    if (u) {
+      p.at[key] = Math.round(u * p.cnt);
+      if (p.dd) p.ad = { ...(p.ad || {}), [key]: Math.round((p.at[key] / p.dd) * 10) / 10 };
+    } else {
+      delete p.at[key];
+      delete p.atFrom;
+    }
+    n++;
+  };
+  for (const l of groups.values()) {
+    const page = l.filter((x) => x.p.atFrom !== 'ai');
+    // Fasit: laveste sidetall. Bare mellom ulike butikker, for én butikk kan ha to varianter med nesten samme navn.
+    const low = page.length ? page.reduce((a, b) => (b.u < a.u ? b : a)) : null;
+    for (const x of page) if (x.p.s !== low.p.s && multiple(x.u, low.u)) set(x, low.u);
+    const ai = l.filter((x) => x.p.atFrom === 'ai');
+    if (!ai.length) continue;
+    const lo = Math.min(...ai.map((x) => x.u));
+    const ref = low ? low.u : lo;
+    const same = (u) => Math.abs(u / ref - 1) <= 0.1;
+    if (low) ai.filter((x) => !same(x.u)).forEach((x) => set(x, multiple(x.u, ref) ? ref : null));
+    else if (ai.some((x) => !same(x.u) && !multiple(x.u, ref))) ai.forEach((x) => set(x, null));
+    else ai.filter((x) => !same(x.u)).forEach((x) => set(x, ref));
+  }
+  return n;
+}
+
 // ai: ta også med AI-leste tall som kilde. Det som fylles inn, merkes da som AI-lest.
 export function fillFromOthers(products, { ai = false } = {}) {
+  settleStrength(products);
   const from = ai ? 'ai' : 'match';
   const ok = (f) => !f || (ai && f === 'ai');
   const byKey = new Map();

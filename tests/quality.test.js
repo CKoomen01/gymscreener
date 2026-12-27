@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classify, parseCount, normBrand } from '../core/normalize.js';
 import { rekey } from '../core/match.js';
-import { fillFromOthers } from '../core/fill.js';
+import { fillFromOthers, settleStrength } from '../core/fill.js';
 import { checkProducts } from '../core/sanity.js';
 import { acceptAnswer, applyEnrich, needsEnrich, VERSION } from '../core/enrich.js';
 import { amountPerPackage, bestUnit, perUnit, unitsFor } from '../core/pricing.js';
 import { findDrops } from '../core/alerts.js';
 import { rankRows } from '../core/rank.js';
-import { dosing, targetGroup } from '../core/dosing.js';
+import { dosing, perUnitFrom, targetGroup } from '../core/dosing.js';
 import { SHOPS, SHOP_IDS } from '../core/shops.js';
 import { needsFor } from '../src/components/planItems.js';
 import { isDue, verdict, weekId, weeklyReport } from '../core/weekly.js';
@@ -157,4 +157,29 @@ test('urimelig billig styrke fjernes', () => {
   const p = prod({ s: 'bodylab', n: 'Omega', cnt: 120, dd: 120, at: { o3: 118800 }, ad: { o3: 990 }, v: [v(169)] });
   checkProducts([p], null);
   assert.deepEqual([p.at.o3, p.ad.o3], [undefined, undefined]);
+});
+
+test('dose på flere kapsler forveksles ikke med én kapsel', () => {
+  assert.equal(parseCount('Ultimate Omega-3, 90 kapsler, 35 % 1000mg').count, 90);
+  assert.equal(parseCount('Omega 3-6-9 120 kapsler').count, 120);
+  const self = '444 mg magnesium per kapsel for effektiv dekning. Ingredienser per 2 kapsler | Magnesium | 444 mg |';
+  assert.equal(perUnitFrom(self, 'magnesium'), 222);
+  assert.equal(perUnitFrom('Næringsinnhold Per servering (2 kapsler) | Magnesium | 444 mg | 118 %', 'magnesium'), 222);
+  assert.equal(perUnitFrom('Innhold: | 1 kapsel | RI % * | Magnesium (citrat, oxid) | 803 mg | | - hvorav elementært magnesium | 250 mg | 67 |', 'magnesium'), 250);
+  const table = 'Inneholder | 2 kapsler | 3 kapsler | Omega-3 fettsyrer | 800 mg | 1200 mg | hvorav EPA | 400 mg | 600 mg | hvorav DHA | 300 mg | 450 mg |';
+  assert.equal(perUnitFrom(table, 'omega3'), 350);
+  assert.equal(perUnitFrom(table.replaceAll(' | ', '\n|\n'), 'omega3'), 350);
+  assert.equal(perUnitFrom('Innhold\n|\nper kapsel |\nper 3 kapsler |\n-hvorav EPA |\n160 mg |\n480 mg |\n-hvorav DHA |\n100 mg |\n300 mg |', 'omega3'), 260);
+  assert.equal(acceptAnswer('dose', { amount: 700, amountPer: 'enhet', amountQuote: 'EPA | 400 mg | DHA 300 mg' }, table, 'omega3').am, 350);
+});
+
+test('ulik styrke for samme vare: siden går foran AI, og uenige AI-tall fjernes', () => {
+  const o = (s, u, x = {}) => prod({ s, n: 'O', cnt: 90, dd: 45, mk: 'vitaminer:x|omega|90stk', at: { o3: u * 90 }, ad: { o3: u * 2 }, ...x });
+  const a = [o('a', 350), o('b', 700), o('c', 525, { atFrom: 'ai' }), o('d', 700, { atFrom: 'ai' })];
+  settleStrength(a);
+  assert.deepEqual(a.map((p) => p.at.o3), [31500, 31500, undefined, 31500]);
+  assert.equal(a[1].ad.o3, 700);
+  const b = [o('a', 525, { atFrom: 'ai' }), o('b', 350, { atFrom: 'ai' })];
+  settleStrength(b);
+  assert.deepEqual(b.map((p) => p.at.o3), [undefined, undefined]);
 });
